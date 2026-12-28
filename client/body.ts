@@ -10,6 +10,10 @@ const file = await (await fetch('/body.bin')).arrayBuffer();
 const headerSize = new DataView(file).getUint32(0, true);
 const { bones: BONES, parts }: Header = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, headerSize)));
 
+// The model bends its shoulders in one place, which folds the skin when an arm goes up. These two joints lie between chest and arm and take half of the turn.
+const ARMS = [5, 11];
+export const SHOULDERS = ARMS.map((arm) => BONES.push([`shoulder ${BONES[arm][0]}`, BONES[arm][1], BONES[arm][2], BONES[arm][3]]) - 1);
+
 function unpack(p: Part) {
   const at = (offset: number) => 4 + headerSize + offset;
   const g = new THREE.BufferGeometry();
@@ -55,6 +59,26 @@ const still = makeBones().map((b) => b.getWorldPosition(new THREE.Vector3()));
 export const ANKLE = still[10].y;
 
 export const skin = unpack(parts.body);
+{
+  const { skinIndex, skinWeight } = skin.attributes;
+  for (let v = 0; v < skinIndex.count; v++) {
+    const share = new Map<number, number>();
+    for (let i = 0; i < 4; i++) share.set(skinIndex.getComponent(v, i), (share.get(skinIndex.getComponent(v, i)) ?? 0) + skinWeight.getComponent(v, i));
+    ARMS.forEach((arm, i) => {
+      const a = share.get(arm) ?? 0, chest = share.get(BONES[arm][1]) ?? 0, both = a + chest;
+      if (!a || !chest) return;
+      const t = a / both;
+      share.set(SHOULDERS[i], both * (1 - Math.abs(2 * t - 1)));
+      share.set(arm, both * Math.max(0, 2 * t - 1));
+      share.set(BONES[arm][1], both * Math.max(0, 1 - 2 * t));
+    });
+    const best = [...share].sort((x, y) => y[1] - x[1]).slice(0, 4), all = best.reduce((n, [, w]) => n + w, 0);
+    for (let i = 0; i < 4; i++) {
+      skinIndex.setComponent(v, i, best[i]?.[0] ?? 0);
+      skinWeight.setComponent(v, i, (best[i]?.[1] ?? 0) / all);
+    }
+  }
+}
 export const eyes = unpack(parts.eyes);
 
 const STANDING: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];

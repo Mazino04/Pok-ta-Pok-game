@@ -148,7 +148,8 @@ export const onCourt = ({ x, z }: Spot): Spot => ({ x: within(x, -3.2, 3.2), z: 
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const G = 9.8;
-const FLOOR = 0.2; // the ball's middle when it touches the ground
+/** The ball's size, and so the height of its middle when it touches the ground. */
+export const RADIUS = 0.17;
 const BOUNCE = 0.75; // heavy solid rubber keeps this much of its speed
 /** The part of a ring shot's flight that is over when the ball passes the ring. */
 export const RING_AT = 0.62;
@@ -162,11 +163,11 @@ export const seenAt = (f: Flight) => f.start + (f.shot === 'clang' ? CLANG_AT * 
  * Returns the height, and how much of the way across the court is done.
  */
 function hop(y0: number, T: number, u: number): [y: number, along: number] {
-  const up = (land: number) => Math.sqrt(Math.max(0, land * land - 2 * G * (y0 - FLOOR)));
-  const off = (land: number) => Math.sqrt(Math.max(0, (land * BOUNCE) ** 2 - 2 * G * (HIP_Y - FLOOR)));
+  const up = (land: number) => Math.sqrt(Math.max(0, land * land - 2 * G * (y0 - RADIUS)));
+  const off = (land: number) => Math.sqrt(Math.max(0, (land * BOUNCE) ** 2 - 2 * G * (HIP_Y - RADIUS)));
   const first = (land: number) => (up(land) + land) / G, second = (land: number) => (land * BOUNCE + off(land)) / G;
   // Find the landing speed that takes exactly T.
-  let lo = Math.sqrt(2 * G * Math.max(y0 - FLOOR, (HIP_Y - FLOOR) / BOUNCE ** 2)), hi = 40;
+  let lo = Math.sqrt(2 * G * Math.max(y0 - RADIUS, (HIP_Y - RADIUS) / BOUNCE ** 2)), hi = 40;
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
     if (first(mid) + second(mid) < T) lo = mid; else hi = mid;
@@ -174,7 +175,7 @@ function hop(y0: number, T: number, u: number): [y: number, along: number] {
   const t1 = first(lo), t2 = second(lo), t = u * (t1 + t2), slow = 0.8; // the ground takes some speed
   if (t < t1) return [y0 + up(lo) * t - (G / 2) * t * t, t / (t1 + slow * t2)];
   const v = t - t1;
-  return [FLOOR + lo * BOUNCE * v - (G / 2) * v * v, (t1 + slow * v) / (t1 + slow * t2)];
+  return [RADIUS + lo * BOUNCE * v - (G / 2) * v * v, (t1 + slow * v) / (t1 + slow * t2)];
 }
 
 /** Ball position at progress u (0 = leaving one player, 1 = reaching the other). */

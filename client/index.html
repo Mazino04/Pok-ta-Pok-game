@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="./style.css">
   <script>
     // Chrome offers to install about a second after opening, often before the game itself has loaded, so keep the offer.
-    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installPrompt = e; dispatchEvent(new Event('installoffer')); });
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installPrompt = e; });
   </script>
 </head>
 <body>
@@ -34,7 +34,7 @@
     <p id="grade" aria-hidden="true"></p>
   </div>
   <div class="corner">
-    <span><button id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button> <button id="keys"></button> <button id="install" hidden>Install app</button></span>
+    <span><button id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button> <button id="keys"></button></span>
     <button id="leave" hidden>Leave</button>
   </div>
 
@@ -59,13 +59,14 @@
       <header class="brand">
         <img src="/flag.png" alt="Flag of Belize" width="54" height="36">
         <div><h1>Pok ta Pok</h1><p>The Maya ballgame of Belize</p></div>
+        <button id="install" hidden aria-label="Install the app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></svg>Install</button>
       </header>
       <nav>
         <button id="create" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create a match<small>1v1 or 2v2, friends scan to join</small></span></button>
-        <button id="joinOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8M4 12h11M11 8l4 4-4 4"/></svg><span>Join match<small>Enter a code</small></span></button>
+        <button id="joinOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8M4 12h11M11 8l4 4-4 4"/></svg><span>Join match<small>Scan a code</small></span></button>
         <button id="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg><span>Practice<small>Play the trainers</small></span></button>
-        <button id="playerOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20.5c.8-4 3.7-6 7.500-6s6.700 2 7.500 6"/></svg><span>Your player</span></button>
-        <button id="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.200 2.700c-.8.400-1.200 1-1.200 1.900v.4M12 17.500v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"/></svg><span>How to play</span></button>
+        <button id="playerOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20.5c.8-4 3.7-6 7.500-6s6.700 2 7.500 6"/></svg><span>Your player<small>Clothes and paint</small></span></button>
+        <button id="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.200 2.700c-.8.400-1.200 1-1.200 1.900v.4M12 17.500v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"/></svg><span>How to play<small>Learn in a minute</small></span></button>
       </nav>
     </section>
 
@@ -96,9 +97,14 @@
 
     <form id="join" data-screen="join" hidden>
       <header><button type="button" class="back">Back</button><h2>Join a match</h2></header>
-      <label for="code">Point your phone camera at the code on your friend's screen, or type its 5 letters</label>
-      <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{5}" title="5 letters">
-      <button class="primary">Join</button>
+      <div id="camera">
+        <video id="video" playsinline muted aria-label="Camera picture"></video>
+        <button type="button" id="scan" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4M8 12h8"/></svg>Scan code</button>
+      </div>
+      <p id="scanNote" role="status"></p>
+      <label for="code">Or type the 5 letters</label>
+      <div class="typed"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{5}" title="5 letters">
+      <button id="joinGo">Join</button></div>
     </form>
     <p id="error" role="alert"></p>
   </main>
@@ -126,8 +132,7 @@
 
   <dialog id="installHelp" aria-labelledby="installTitle">
     <h2 id="installTitle">Install the game</h2>
-    <ol class="onChrome"><li>Tap the menu (three dots) at the top of Chrome.</li><li>Choose "Add to Home screen", then "Install".</li><li>Open Pok ta Pok from your home screen.</li></ol>
-    <ol class="onApple"><li>Tap the Share button in Safari.</li><li>Choose "Add to Home Screen", then "Add".</li><li>Open Pok ta Pok from your home screen.</li></ol>
+    <ol id="installSteps"></ol>
     <form method="dialog"><button class="primary">Close</button></form>
   </dialog>
 

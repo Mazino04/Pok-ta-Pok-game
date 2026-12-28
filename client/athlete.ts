@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { RUN_SPEED, onCourt, type Look, type Shot, type Spot } from '../shared/rules.ts';
-import { ANKLE, CROWN, HIP, SHIN, THIGH, eyes, makeBones, outfit, skin } from './body.ts';
+import { RADIUS, RUN_SPEED, onCourt, type Look, type Shot, type Spot } from '../shared/rules.ts';
+import { ANKLE, CROWN, HIP, SHIN, SHOULDERS, THIGH, eyes, makeBones, outfit, skin } from './body.ts';
 import { fuse } from './fuse.ts';
 
 const CLOTHES = [ // in the order of WARDROBE.cloth
@@ -100,12 +100,34 @@ function rosettes() {
   return t;
 }
 
+/** Skin that has been running shines in patches, most on the shoulders and chest. */
+const SWEAT = `
+  vec3 pore = floor(vBind * 420.);
+  float grain = fract(sin(dot(pore, vec3(12.9, 78.2, 37.7))) * 43758.5), damp = .5 + .5 * sin(vBind.x * 31. + 2. * sin(vBind.y * 23.)) * sin(vBind.y * 27. + vBind.z * 19.);
+  roughnessFactor = mix(.62, .36, damp * smoothstep(.9, 1.35, vBind.y)) + (grain - .5) * .08;
+`;
+/** Light goes a little way into skin, so shadows on it begin with a warm red edge. */
+const GLOW = `
+#if NUM_DIR_LIGHTS > 0
+  float facingSun = dot(normal, directionalLights[0].direction);
+  reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(.11, .026, .01) * smoothstep(-.5, .05, facingSun) * (1. - smoothstep(.05, .55, facingSun));
+#endif
+`;
+
+// Painted once and shared by all players.
+let woven: THREE.Texture | undefined, spots: THREE.Texture | undefined;
+
+/** How long a strike takes to bring the hip to the ball. */
+export const SWING_MS = 135;
+/** Half the width of the hips, belt included. */
+export const BODY = 0.17;
+
 export type Mood = 'rest' | 'play' | 'up' | 'down' | 'win' | 'lose';
 
 /** One arm: out to the side, forward (+ is back), elbow (more bent is more negative), and turned in across the body. */
 type Arm = [out: number, fore: number, elbow: number, inward: number];
 interface Act { drop: number; bend: number; nod: number; look: number; shake: number; pump: number; kneel: number; fist: number; shout: number; l: Arm; r: Arm }
-const HANG: Arm = [0.16, 0.03, -0.3, 0.1], ON_HEAD: Arm = [1.75, -0.35, -2.25, -1.2], ON_HIP: Arm = [0.72, 0.42, -1.5, 0.95], TUCK: Arm = [0.32, -0.25, -2, 0.25], ON_HEART: Arm = [0.3, -0.5, -2.05, 0.95], ON_KNEE: Arm = [0.14, -0.78, -0.3, 0.05];
+const HANG: Arm = [0.16, 0.03, -0.3, 0.1], ON_HEAD: Arm = [1.75, -0.35, -2.25, -1.2], ON_HIP: Arm = [0.72, 0.42, -1.5, 0.95], TUCK: Arm = [0.32, -0.25, -2, 0.25], ON_HEART: Arm = [0.42, -0.42, -2.2, 1.25], ON_KNEE: Arm = [0.14, -0.78, -0.3, 0.05];
 const CALM: Act = { drop: 0.03, bend: 0.04, nod: 0, look: 0, shake: 0, pump: 0, kneel: 0, fist: 0.3, shout: 0, l: HANG, r: HANG };
 /** What people do after a point or a match: each line lasts until its time in seconds, and the last one stays. Several of each, so no two look alike. */
 const ACTS: Record<'up' | 'down' | 'win' | 'lose', [until: number, act: Partial<Act>][][]> = {
@@ -207,9 +229,12 @@ export class Athlete {
   #acting = 0; // seconds since the mood changed
   #turns = Math.floor(Math.random() * 6); // which of the acts comes next
   #body!: THREE.SkinnedMesh;
+  /** Where each arm hangs from the chest, and how it is turned, in the pose of the model. */
+  #rests = [5, 11].map((i) => ({ at: this.#bones[i].position.clone(), turn: this.#bones[i].quaternion.clone() }));
   #twins!: Map<THREE.Material, THREE.Material>;
+  #meet = new THREE.Vector3();
   #s = {
-    drop: new Spring(13), shiftX: new Spring(20), shiftZ: new Spring(20), yaw: new Spring(15), roll: new Spring(19), pitch: new Spring(11),
+    drop: new Spring(13), shiftX: new Spring(25), shiftZ: new Spring(25), yaw: new Spring(15), roll: new Spring(19), pitch: new Spring(11),
     bend: new Spring(10), twist: new Spring(13), tilt: new Spring(15), leanX: new Spring(9, 1), about: new Spring(3.6, 1), kneel: new Spring(4.5, 1), fist: new Spring(12, 1), shout: new Spring(9, 1), inward: [new Spring(9, 0.8), new Spring(9, 0.8)], leanZ: new Spring(9, 1), stride: new Spring(10, 1), headYaw: new Spring(12), headPitch: new Spring(12), flap: new Spring(9, 0.25),
     out: [new Spring(10, 0.65), new Spring(10, 0.65)], fore: [new Spring(11, 0.65), new Spring(11, 0.65)], elbow: [new Spring(12, 0.6), new Spring(12, 0.6)],
   };
@@ -232,8 +257,8 @@ export class Athlete {
     const skeleton = new THREE.Skeleton(this.#bones, makeBones().map((b, _, all) => { all[0].updateMatrixWorld(true); return b.matrixWorld.clone().invert(); }));
     const mat = (color: string, roughness: number, solid = false) => new THREE.MeshStandardMaterial({ color, roughness, side: solid ? THREE.FrontSide : THREE.DoubleSide });
     const cloth = mat('#fff', 0.85), belt = mat('#fff', 0.85), band = mat('#fff', 0.85), sash = mat('#fff', 0.8), hair = mat('#120d0b', 0.42), white = mat('#f3efe4', 0.7);
-    const woven = mat('#ffffff', 0.85);
-    woven.map = weave();
+    const weft = mat('#ffffff', 0.85);
+    weft.map = woven ??= weave();
     const painted = mat('#fff', 0.5, true);
     painted.map = painted.bumpMap = skinMap;
     painted.bumpScale = 1.5;
@@ -243,7 +268,8 @@ export class Athlete {
     painted.onBeforeCompile = (shader) => {
       shader.uniforms.paint = this.#paint;
       shader.vertexShader = 'varying vec3 vBind;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
-      shader.fragmentShader = 'uniform float paint; varying vec3 vBind;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${PAINT}}`);
+      shader.fragmentShader = 'uniform float paint; varying vec3 vBind;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${PAINT}}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${SWEAT}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${GLOW}`);
     };
     // A material shared by bending and stiff meshes is set up again for each of them in every picture, so stiff ones get a twin.
     const twins = new Map<THREE.Material, THREE.Material>();
@@ -259,7 +285,7 @@ export class Athlete {
     };
     this.#body = skinned(skin, painted);
     skinned(eyes, eye).castShadow = false;
-    for (const [part, m] of [['cloth', cloth], ['belt', belt], ['woven', woven], ['sash', sash], ['knee', cloth], ['forearm', cloth], ['upperArm', cloth], ['hair', hair], ['band', band]] as const) skinned(outfit[part], m).castShadow = part === 'cloth' || part === 'hair'; // the rest lies on the body, inside its shadow
+    for (const [part, m] of [['cloth', cloth], ['belt', belt], ['woven', weft], ['sash', sash], ['knee', cloth], ['forearm', cloth], ['upperArm', cloth], ['hair', hair], ['band', band]] as const) skinned(outfit[part], m).castShadow = part === 'cloth' || part === 'hair'; // the rest lies on the body, inside its shadow
     for (const m of [cloth, belt, hair, band]) twins.set(m, m.clone());
     this.#twins = twins;
 
@@ -332,7 +358,7 @@ export class Athlete {
 
     // A jaguar pelt worn as a hood, its face above the brow.
     const pelt = mat('#ffffff', 0.8);
-    pelt.map = rosettes();
+    pelt.map = spots ??= rosettes();
     this.#heads[2].push(skinned(outfit.pelt, pelt));
     const fur = mat('#cf9544', 0.8), nose = mat('#2a1a14', 0.4);
     add(jaguar, new THREE.SphereGeometry(0.052, 16, 12).scale(1, 0.62, 1.1), fur, 0, 0.198, 0.062);
@@ -386,11 +412,23 @@ export class Athlete {
     this.#gone = { x: clamp(((ball.x - x) * this.#facing) / 1.3, -1, 1), z: clamp(((ball.z - z) * this.#facing) / 1.3, -1, 1) };
   }
 
-  swing(shot: Shot) {
+  /** Starts a strike that meets the ball at `ball`, on the court, SWING_MS from now. */
+  swing(shot: Shot, ball: THREE.Vector3) {
     this.#since = 0;
     this.#lost = 9;
+    this.#meet.copy(ball);
+    this.strikeAs(shot);
+  }
+  /** The kind of shot a strike under way turns out to be. */
+  strikeAs(shot: Shot) {
     this.#shot = shot;
     if (shot === 'ring') this.#rise = 2.1;
+  }
+
+  /** The middle of the hips on the court. */
+  get middle(): { x: number; z: number } {
+    const { x, z } = this.group.position;
+    return { x: x + this.#s.shiftX.x * this.#facing, z: z + this.#s.shiftZ.x * this.#facing };
   }
 
   /** The middle between the palms, in court coordinates: where a held ball is. */
@@ -443,6 +481,9 @@ export class Athlete {
     const after = this.#since;
     const hit = after < 0.2 ? smoothstep(after, 0, 0.07) : 1 - smoothstep(after, 0.2, 0.62);
     const coil = this.due !== null && after > 0.6 ? smoothstep(-this.due, -520, -110) * (1 - smoothstep(-this.due, 60, 330)) : 0;
+    // The hip goes to where the ball is, touches it, and only then follows through.
+    const through = hit * smoothstep(after, SWING_MS / 1000, SWING_MS / 1000 + 0.1);
+    const meetX = hit * clamp((this.#meet.x - p.x) * this.#facing - BODY - RADIUS, -0.2, 0.5) + through * 0.12, meetZ = hit * clamp((this.#meet.z - p.z) * this.#facing, -0.3, 0.45) + through * 0.16;
     const low = this.#shot === 'low' ? hit : 0, high = this.#shot === 'ring' ? hit : 0;
     const settle = running * (1 - coil) * (1 - hit);
     // The body goes after a lost ball and is late; then the head and shoulders turn to follow it.
@@ -455,8 +496,8 @@ export class Athlete {
     const mood = act ? act.drop + beatOut * 0.025 : playing ? 0.15 : 0.03;
     const drop = s.drop.to(mood + coil * 0.09 + hit * 0.03 + low * 0.3 - high * 0.1 + settle * 0.03 + lunge * 0.24 - sprint * 0.05 + (playing ? Math.sin(t * 6.3 + seed) * 0.012 * (1 - running) : 0), dt) + kneel * 0.4;
     const sway = Math.sin(t * (playing ? 2.1 : 1.1) + seed) * (1 - running) * 0.028;
-    s.shiftX.to(sway + leanX * 0.13 - coil * 0.1 + hit * 0.2 + lunge * gx * 0.4, dt);
-    s.shiftZ.to(leanZ * 0.13 - coil * 0.05 + hit * 0.14 - low * 0.05 + lunge * gz * 0.3, dt);
+    s.shiftX.to(sway + leanX * 0.13 - coil * 0.1 + meetX + lunge * gx * 0.4, dt);
+    s.shiftZ.to(leanZ * 0.13 - coil * 0.05 + meetZ + lunge * gz * 0.3, dt);
     s.yaw.to(Math.atan2(across, Math.abs(ahead) * (ahead < 0 ? 0.4 : 1) + 0.3) * 0.95 * sprint * (1 - coil) * (1 - hit) + coil * 0.5 - hit * 0.75 + turn * 0.9, dt);
     const heading = s.yaw.x + s.about.x, sin = Math.sin(heading), cos = Math.cos(heading), forward = across * sin + ahead * cos;
     s.roll.to(-(leanX * cos - leanZ * sin) * 0.2 * (1 - hit) - coil * 0.1 + hit * 0.36 + low * 0.25 + sway * 1.2 - lunge * gx * 0.34, dt);
@@ -494,10 +535,15 @@ export class Athlete {
       const late = lunge * (side * gx > -0.2 ? 1 : 0.35); // the near arm goes for the ball, the far one keeps the balance
       const pose: Arm = act ? act[i ? 'r' : 'l'] : playing ? [0.46 + sway * side, -0.5, -1.15, 0] : [0.2, 0.03, -0.24, 0];
       // On a low shot the far hand reaches down to the grass, as real players do.
-      const out = lerp(pose[0], 0.16, run) + coil * (i ? 0.25 : 0.35) + hit * (i ? 0.85 : 0.6) + low * (i ? 0.3 : -0.5) + late * 0.75;
+      const out = lerp(pose[0], 0.16, run) + coil * (i ? 0.6 : 0.35) + hit * (i ? 0.95 : 0.6) + low * (i ? 0.3 : -0.5) + late * 0.75;
       const fore = lerp(pose[1], 0.05, run) + coil * (i ? 0.45 : -0.3) - hit * (i ? 0.35 : -0.25) + high * -0.6 - late * 0.35;
       const bend = lerp(pose[2], -1.55, run) + hit * (i ? 0.55 : 0.75) + beatOut * 0.35 + late * 0.8;
       arm.rotation.set(s.fore[i].to(fore, dt) + pump * 0.8, -side * s.inward[i].to(pose[3] * (1 - run), dt), side * s.out[i].to(out, dt), 'XZY');
+      // As an arm goes up, the shoulder blade lifts and draws in; as it reaches forward, the shoulder follows.
+      const { at, turn } = this.#rests[i], reach = new THREE.Vector3(0, -1, 0).applyQuaternion(arm.quaternion), up = smoothstep(reach.y, -0.75, 0.9), shoulder = this.#bones[SHOULDERS[i]];
+      arm.position.set(at.x - side * up * 0.035, at.y + up * 0.075, at.z + clamp(reach.z, -0.5, 1) * 0.025);
+      shoulder.position.copy(arm.position);
+      shoulder.quaternion.slerpQuaternions(turn, arm.quaternion, 0.5);
       elbow.rotation.set(Math.min(-0.05, s.elbow[i].to(bend, dt) + pump * 0.3), 0, 0);
       hand.rotation.set(-0.12, 0, side * -0.1 - this.#vx * 0.01);
     }

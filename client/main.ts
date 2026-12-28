@@ -1,8 +1,9 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
-import { drums, pointSound, setSound, unlockAudio } from './audio.ts';
+import { music, pointSound, setSound, soundOn, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
 import { IDLE, Lesson } from './lesson.ts';
+import { scan } from './scan.ts';
 import { View } from './scene.ts';
 
 /** What the server tells this player. Lists have one entry for each seat. */
@@ -42,7 +43,40 @@ function openScreen(name: Screen) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-screen]')) el.hidden = el.dataset.screen !== name;
   $('error').textContent = '';
   view.fitting(name === 'player');
+  if (name !== 'join') stopScan();
 }
+
+// --- Scanning a friend's code ---
+
+let camera: Promise<() => void> | null = null;
+function stopScan() {
+  void camera?.then((stop) => stop(), () => {});
+  camera = null;
+  $('camera').classList.remove('scanning');
+  $('scanNote').textContent = '';
+}
+/** Opens the camera and joins as soon as it sees a code of this game. */
+function startScan() {
+  if (camera) return;
+  const note = (text: string) => { $('scanNote').textContent = text; };
+  if (!navigator.mediaDevices) return note('This address cannot use the camera. Type the letters, or scan with your phone\'s camera app.');
+  note('Point at the code on your friend\'s screen');
+  $('camera').classList.add('scanning');
+  const mine = camera = scan($<HTMLVideoElement>('video'), (text) => {
+    const code = /[?&]room=([A-Z]{5})$/.exec(text)?.[1];
+    if (!code || camera !== mine) return;
+    navigator.vibrate?.(40);
+    stopScan();
+    $<HTMLInputElement>('code').value = code;
+    guided(() => { openScreen('join'); void joinMatch(code); });
+  });
+  mine.catch(() => {
+    if (camera !== mine) return;
+    stopScan();
+    note('The camera is not allowed. Allow it for this page, or type the letters.');
+  });
+}
+addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
 
 function showMenu(message = '', name: Screen = 'home') {
   clearTimeout(resultTimer);
@@ -178,6 +212,7 @@ function apply(u: Update) {
   const before = latest;
   latest = u;
   const { you, state } = u, side = sideOf(you), teams = isTeams(u);
+  stopScan();
   const playing = state.phase !== 'waiting';
   show('menu', false);
   view.besideMenu(false);
@@ -189,6 +224,7 @@ function apply(u: Update) {
   show('leave', true);
   show('lobby', !playing);
   show('hud', playing);
+  if (state.phase === 'over') letGo(); // a thumb may still be on the stick
   for (const id of ['actions', 'pad']) show(id, playing && state.phase !== 'over');
   $('roomCode').textContent = room!.roomId;
   if (!playing) {
@@ -210,7 +246,7 @@ function apply(u: Update) {
   }, seenAt(missed) - serverNow());
   else if (!missed && event.grade && state.flight?.by === you && event.type !== 'fault' && state.flight?.start !== before?.state.flight?.start) praise({ perfect: 'Perfect!', good: 'Good', ok: 'Just made it' }[event.grade]);
   if (before && before.state.phase !== state.phase && (state.phase === 'over' || (state.phase === 'point' && event.type !== 'start'))) {
-    pointSound(state.phase === 'over' ? state.winner === side : event.by !== side);
+    pointSound(state.phase === 'over' ? state.winner === side : event.by !== side, state.phase === 'over');
   }
   view.apply(state);
 
@@ -370,6 +406,7 @@ const pad = $('pad'), base = $('stick');
 let thumb: number | null = null, centre = { x: 0, y: 0 };
 const drag = (e: PointerEvent) => {
   const reach = base.offsetWidth * 0.4;
+  if (!reach) return; // the stick has gone from the screen, and there is nothing to measure against
   push((e.clientX - centre.x) / reach, (centre.y - e.clientY) / reach);
 };
 function letGo() {
@@ -437,21 +474,21 @@ function tellPosition() {
 }
 // --- Menus ---
 
-addEventListener('click', unlockAudio);
+for (const tap of ['click', 'keydown'] as const) addEventListener(tap, unlockAudio);
 
-const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; // as an app, before the page itself goes full screen
+const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!(navigator as Navigator & { standalone?: boolean }).standalone; // as an app, before the page itself goes full screen
 // The app opens on its side. Copies installed before the app file said so learn it here.
 type Lockable = ScreenOrientation & { lock?(to: 'landscape'): Promise<void> };
 if (installed && matchMedia('(pointer: coarse)').matches) void (screen.orientation as Lockable | undefined)?.lock?.('landscape').catch(() => {});
 
-// The first tap on a phone goes full screen. iPhones only allow that from the home screen, so there this does nothing.
-// Someone who leaves full screen stays out until the next match, instead of being thrown back in by any tap.
+// A match on a phone fills the screen. The menu does not, so that the browser's own menu, with its way to install, stays in reach. iPhones only allow that from the home screen, so there this does nothing.
+// Someone who leaves full screen stays out until the next match.
 let leftFull = false;
 addEventListener('fullscreenchange', () => { leftFull = !document.fullscreenElement; });
 addEventListener('click', async (e) => {
   // Sharing and installing need the tap for themselves.
   if (!matchMedia('(pointer: coarse)').matches || installed || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, #installHelp, input')) return;
-  if (leftFull && !(e.target as HTMLElement).closest('#start, #begin, #rematch, #lessonPlay, #join .primary')) return;
+  if ((leftFull || !$('menu').hidden) && !(e.target as HTMLElement).closest('#start, #begin, #rematch, #lessonPlay, #joinGo')) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   } catch { /* not supported here */ }
@@ -535,7 +572,11 @@ function openSetup(alone: boolean) {
 }
 $('create').onclick = () => openSetup(false);
 $('practice').onclick = () => openSetup(true);
-$('joinOpen').onclick = () => { openScreen('join'); $('code').focus(); };
+$('joinOpen').onclick = () => {
+  openScreen('join');
+  if (matchMedia('(pointer: coarse)').matches) startScan(); else $('code').focus();
+};
+$('scan').onclick = startScan;
 document.querySelectorAll<HTMLElement>('.back').forEach((b) => { b.onclick = () => openScreen('home'); });
 $('setup').onchange = () => { view.setTime(chosenTime()); void view.setPlace(chosenPlace()); };
 $('setup').onsubmit = (e) => {
@@ -588,6 +629,7 @@ $('sound').onclick = () => {
   $('sound').setAttribute('aria-pressed', String(on));
   setSound(on);
 };
+$('sound').setAttribute('aria-pressed', String(soundOn()));
 // Suggest the time of day it is now; the player can pick another before the match.
 const hour = new Date().getHours();
 const suggested: Time = hour < 6 || hour >= 19 ? 'night' : hour >= 17 ? 'evening' : 'day';
@@ -610,25 +652,29 @@ $('share').onclick = async () => {
 
 if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {}); // only exists on secure addresses
 
-// Android and desktop browsers offer to install on secure (https) addresses; iPhones only by hand from the Share menu.
+// Installing. Where the browser offers it, one press is enough; every other browser has its own way, so the button explains that one.
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
 declare global { interface Window { installPrompt?: InstallPrompt } } // kept by index.html, which listens before this file has loaded
-const agent = navigator.userAgent, samsung = /SamsungBrowser/.test(agent); // its installs do not work, so there is no button there
-const apple = (navigator as Navigator & { standalone?: boolean }).standalone === false; // only iPhones and iPads have this
-const offerInstall = () => show('install', !installed && !samsung && (!!window.installPrompt || apple || /Android.*Chrome\//.test(agent)));
-addEventListener('installoffer', offerInstall);
+const agent = navigator.userAgent, apple = 'standalone' in navigator; // only iPhones and iPads have this
+function installSteps(): string[] {
+  const last = 'Open Pok ta Pok from its new icon.', toHome = 'Choose "Add to Home Screen", then "Add".';
+  if (!isSecureContext) return ['Open the game at its https address. Phones only install apps from there.'];
+  if (/; wv\)|FBAN|FBAV|Instagram|WhatsApp/.test(agent)) return [`Open ${location.host} in ${apple ? 'Safari' : 'Chrome'}. This app's own browser cannot install games.`, 'Press Install there.'];
+  if (apple) return ['Tap the Share button, a square with an arrow pointing up.', toHome, last];
+  if (/SamsungBrowser/.test(agent)) return ['Tap the menu, the three lines at the bottom.', 'Choose "Add page to", then "App screen" or "Home screen".', last];
+  if (/Android/.test(agent)) return [`Tap the menu, the three dots ${/Firefox/.test(agent) ? 'beside the address' : 'at the top right'}.`, 'Choose "Install app" or "Add to Home screen", then "Install".', `${last} If the menu says "Open Pok ta Pok", it is installed already.`];
+  if (/Mac/.test(agent) && !/Chrome/.test(agent)) return ['In Safari, open the File menu.', 'Choose "Add to Dock".'];
+  return ['Open the game in Chrome or Edge.', 'Click the install icon at the right end of the address bar.'];
+}
+show('install', !installed);
 addEventListener('appinstalled', () => show('install', false));
-offerInstall();
-$('installHelp').classList.toggle('apple', apple);
 $('install').onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's own menu
   const offer = window.installPrompt;
-  if (!offer) {
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's menu
-    return $<HTMLDialogElement>('installHelp').showModal();
-  }
-  window.installPrompt = undefined; // an offer works once; after that the button explains Chrome's own menu
-  await offer.prompt();
-  offerInstall();
+  window.installPrompt = undefined; // an offer works once
+  if (offer) return void await offer.prompt();
+  $('installSteps').replaceChildren(...installSteps().map((step) => Object.assign(document.createElement('li'), { textContent: step })));
+  $<HTMLDialogElement>('installHelp').showModal();
 };
 
 const invited = new URLSearchParams(location.search).get('room');
@@ -692,6 +738,7 @@ function frame() {
   useEarly();
   cueButtons();
   showThumb();
-  drums(state?.phase === 'rally' || state?.phase === 'point', Math.min(1, (state?.rally ?? 0) / 12));
+  const on = state?.phase === 'rally' || state?.phase === 'point';
+  music(on ? 'match' : 'menu', Math.min(1, 0.25 + (state?.rally ?? 0) / 8));
 }
 void view.ready.then(() => requestAnimationFrame(frame));
