@@ -1,0 +1,492 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BASE_Z, CLANG_AT, CLOSE, HIP_X, HIP_Y, OK_MS, PERFECT_MS, REACH, RING_X, RING_Y, apart, ballAt, hipSpot, landing, other, receiver, seenAt, type Flight, type Look, type Player, type Shot, type Spot, type State } from '../shared/rules.ts';
+import { Athlete, GRAB_MS, TOSS_MS, type Mood } from './athlete.ts';
+import { hitSound, stoneSound } from './audio.ts';
+import { buildWorld } from './world.ts';
+import type { Place, Time } from '../shared/rules.ts';
+
+const RADIUS = 0.17;
+const DUST = 60;
+const CUE_MS = 900;
+/** Picture quality, best first: sharpness, share of the grass blades, and size of the glow. The look stays the same; only fineness changes. */
+const LEVELS = [
+  { ratio: 3, grass: 1, glow: 1 }, { ratio: 2, grass: 1, glow: 0.5 }, { ratio: 1.6, grass: 0.75, glow: 0.5 }, { ratio: 1.3, grass: 0.6, glow: 0.5 },
+  { ratio: 1, grass: 0.45, glow: 0.5 }, { ratio: 0.8, grass: 0.35, glow: 0.5 }, { ratio: 0.65, grass: 0.25, glow: 0 }]
+  .filter(({ ratio }, i, all) => ratio <= devicePixelRatio || !all.some((l, j) => j > i && l.ratio >= devicePixelRatio));
+
+/** Draws the match with the local player always at the near end of the court. */
+export class View {
+  #renderer: THREE.WebGLRenderer;
+  #scene = new THREE.Scene();
+  #camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+  #composer: EffectComposer;
+  #bloom: UnrealBloomPass;
+  #world: ReturnType<typeof buildWorld>;
+  #me = new Athlete(BASE_Z);
+  #them = new Athlete(-BASE_Z);
+  #ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  #spot: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  #cue = new THREE.Group();
+  #cueRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  #cueGoal: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  #dust: THREE.Points;
+  #dustSpeed: THREE.Vector3[] = [];
+  #dustNext = 0;
+
+  #you: Player = 0;
+  #flight: Flight | null = null;
+  #loose: THREE.Vector3 | null = null;
+  /** The ball on its way to the next server: from where it lay, rolling from `at` for `dur` ms, then held and tossed. */
+  #serve: { by: Athlete; from: THREE.Vector3 | null; at: number; dur: number; tossed: THREE.Vector3 | null; struck: boolean } | null = null;
+  #tapped = false;
+  #missed = false; // the player has already gone for a ball that got away
+  #strike = 0;
+  #stick: Spot = { x: 0, z: 0 };
+  #clanged = false;
+  #clock = 0; // the server's time at the last picture
+  #falling = false;
+  #blendFrom = new THREE.Vector3();
+  #blendAt = -1e9;
+  #last = performance.now();
+  #oddFrame = false;
+  #times: number[] = [];
+  #level = LEVELS.length > 1 && LEVELS[0].ratio > 2 ? 1 : 0;
+  #mayRise = this.#level > 0;
+  #steady = false;
+  #judgeFrom = performance.now() + 4000; // loading makes the first seconds slow on any device
+  #slowFrom = { level: 0, typical: Infinity };
+  #kick = 0;
+  #toRing = 0;
+  #moods: [Mood, Mood] = ['rest', 'rest'];
+  #over = false;
+  #close = 0; // how near the camera has come for the end of the match, 0 to 1
+  #look = new THREE.Vector3();
+  #beside = false;
+  #fitting = false;
+
+  /** Resolves when the first picture can be drawn without a pause. */
+  readonly ready: Promise<unknown>;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.#renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+    this.#renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes players wait seconds at the start
+    this.#renderer.shadowMap.enabled = true;
+    this.#renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.#renderer.toneMappingExposure = 1.05;
+    this.#world = buildWorld(this.#scene, this.#renderer);
+
+    // Solid rubber, slightly out of round, creased like the old balls in museums.
+    const hide = new THREE.TextureLoader().load('/ball.jpg');
+    hide.colorSpace = THREE.SRGBColorSpace;
+    hide.wrapS = hide.wrapT = THREE.MirroredRepeatWrapping;
+    hide.repeat.set(4, 2);
+    const round = new THREE.SphereGeometry(RADIUS, 40, 28);
+    const p = round.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      v.multiplyScalar(1 + 0.016 * Math.sin(v.x * 21 + 1) * Math.cos(v.y * 25) + 0.012 * Math.sin(v.z * 33 + v.y * 14));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    round.computeVertexNormals();
+    this.#ball = new THREE.Mesh(round, new THREE.MeshStandardMaterial({ map: hide, bumpMap: hide, bumpScale: 5, roughness: 0.42, emissive: '#d9a27a', emissiveIntensity: 0 }));
+    this.#ball.castShadow = true;
+    this.#scene.add(this.#ball, this.#me.group, this.#them.group);
+    this.#spot = new THREE.Mesh(new THREE.RingGeometry(CLOSE - 0.09, CLOSE, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
+    this.#spot.position.y = 0.03;
+    const cueMaterial = () => new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+    this.#cueRing = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.31, 48), cueMaterial());
+    this.#cueGoal = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.33, 48), cueMaterial());
+    this.#cueGoal.material.opacity = 0.45;
+    this.#cue.add(this.#cueGoal, this.#cueRing);
+    this.#cue.renderOrder = 5;
+    this.#scene.add(this.#spot, this.#cue);
+
+    const dust = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3).fill(-9), 3));
+    this.#dust = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#f1d6a4', size: 0.07, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.#dust.frustumCulled = false;
+    for (let i = 0; i < DUST; i++) this.#dustSpeed.push(new THREE.Vector3());
+    this.#scene.add(this.#dust);
+
+    this.#composer = new EffectComposer(this.#renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    this.#bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.6, 1);
+    this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
+    this.#composer.addPass(this.#bloom);
+    this.#composer.addPass(new OutputPass());
+    // Fires after the canvas really has its new size; on iPhones the window's own resize event comes too soon.
+    new ResizeObserver(() => this.#resize()).observe(canvas);
+    this.#resize();
+    // Prepare every material side by side in the background, for the target they will be drawn to, so the menu answers at once.
+    this.#renderer.setRenderTarget(this.#composer.readBuffer);
+    this.ready = this.#renderer.compileAsync(this.#scene, this.#camera).catch(() => {}).then(() => { this.#judgeFrom = performance.now() + 4000; });
+    this.#renderer.setRenderTarget(null);
+  }
+
+  #resize() {
+    const { clientWidth: w, clientHeight: h } = this.#renderer.domElement;
+    if (!w || !h) return;
+    const { ratio, grass, glow } = LEVELS[this.#level];
+    const pixelRatio = Math.min(ratio, devicePixelRatio);
+    this.#bloom.enabled = glow > 0;
+    const blades = this.#scene.getObjectByName('blades') as THREE.InstancedMesh;
+    blades.count = Math.round(blades.instanceMatrix.count * grass);
+    // Slower devices refresh shadows every second picture; nobody sees the difference.
+    this.#renderer.shadowMap.autoUpdate = this.#level < 2;
+    this.#camera.aspect = w / h;
+    // Tall windows need a wider lens to keep both side walls in view.
+    this.#camera.fov = this.#camera.aspect < 1 ? 62 : 43;
+    // Beside the menu, the scene moves right so the temple is not hidden behind it.
+    if (this.#beside && this.#camera.aspect > 1) this.#camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
+    // Upright, the controls fill the bottom, so the court moves up above them.
+    else if (!this.#beside && this.#camera.aspect < 1) this.#camera.setViewOffset(w, h, 0, Math.max(0, 250 - h * 0.16), w, h);
+    else this.#camera.clearViewOffset();
+    this.#camera.updateProjectionMatrix();
+    this.#renderer.setPixelRatio(pixelRatio);
+    this.#renderer.setSize(w, h, false);
+    this.#composer.setPixelRatio(pixelRatio);
+    this.#composer.setSize(w, h);
+    if (glow) this.#bloom.setSize(w * pixelRatio * glow, h * pixelRatio * glow); // soft anyway, so half the size looks the same
+  }
+
+  /** Turns court coordinates into this player's view, where they are always at +z. */
+  #toView([x, y, z]: [number, number, number]) {
+    return this.#you === 0 ? new THREE.Vector3(x, y, z) : new THREE.Vector3(-x, y, -z);
+  }
+
+  dress(mine: Look, theirs: Look) {
+    this.#me.dress(mine);
+    this.#them.dress(theirs);
+  }
+
+  /** Close-up of the player while choosing clothes. */
+  fitting(on: boolean) {
+    this.#fitting = on;
+    this.#me.pose(on);
+  }
+
+  /** Makes room for the menu on the left. */
+  besideMenu(on: boolean) {
+    if (on === this.#beside) return;
+    this.#beside = on;
+    this.#resize();
+  }
+
+  setTime(time: Time, instantly = false) { this.#world.setTime(time, instantly); }
+  /** Changes the place around the court. Prepared in the background first, so nothing stops while it loads. */
+  setPlace(place: Place) {
+    return this.#world.setPlace(place, async (o) => {
+      this.#renderer.setRenderTarget(this.#composer.readBuffer);
+      const done = this.#renderer.compileAsync(o, this.#camera, this.#scene);
+      this.#renderer.setRenderTarget(null);
+      await done.catch(() => {});
+    });
+  }
+  get quality() {
+    const { width, height } = this.#renderer.domElement;
+    return `${width}x${height}, step ${this.#level + 1} of ${LEVELS.length}`;
+  }
+
+  /** Which way the stick points: x to the right, z towards the rival, together at most 1. */
+  steer(stick: Spot) { this.#stick = stick; }
+
+  /** Where the local player stands, in court terms. */
+  get spot(): Spot {
+    const { x, z } = this.#me.group.position;
+    return { x: this.#you === 0 ? x : -x, z };
+  }
+
+  /** How far the arriving ball will be from the local player. */
+  get far() { return this.#flight ? apart(this.spot, landing(this.#flight)) : 0; }
+
+  /** The way from the local player to where the ball lands, for the guide's picture of a thumb. */
+  get way(): Spot {
+    const at = this.spot, to = this.#flight ? landing(this.#flight) : at, far = this.far || 1;
+    return { x: (to.x - at.x) / far, z: (at.z - to.z) / far };
+  }
+
+  rivalAt({ x, z }: Spot) { this.#them.moveTo(this.#you === 0 ? x : -x, -z); }
+
+  place(you: Player, mine: Spot, theirs: Spot) {
+    const x = (v: number) => (you === 0 ? v : -v);
+    this.#you = you;
+    this.#me.place(x(mine.x), mine.z);
+    this.#them.place(x(theirs.x), -theirs.z);
+  }
+
+  /** The stick moves the player. Nothing else does, except the step into a ball they pressed to hit. */
+  #control(serverNow: number) {
+    const f = this.#flight, me = this.#me, { x, z } = this.#stick;
+    me.drive = null;
+    if (f && this.#serve?.by === me) { // stands still to serve, with the ball coming down at the hip
+      const x0 = this.#toView([f.x0, 0, 0]).x;
+      return me.moveTo(x0 + HIP_X, f.z0);
+    }
+    if (f && receiver(f) === this.#you && f.shot !== 'ring' && !this.#loose && this.far < REACH && this.#tapped) { // the lunge into a ball they chose to hit
+      const to = hipSpot(this.#you, f);
+      return me.moveTo(this.#you === 0 ? to.x : -to.x, to.z);
+    }
+    me.drive = { x, z: -z };
+  }
+
+  apply(state: State, you: Player) {
+    this.#you = you;
+    const f = state.flight;
+    if (f && f.start !== this.#flight?.start) {
+      const hitter = f.from === you ? this.#me : this.#them;
+      this.#blendFrom.copy(this.#ball.position);
+      this.#blendAt = performance.now();
+      this.#loose = null;
+      this.#tapped = this.#missed = false;
+      this.#clanged = false;
+      clearTimeout(this.#strike);
+      if (state.event.type === 'serve') this.#serve ??= this.#send(hitter, 0, Math.max(300, f.start - this.#clock - GRAB_MS));
+      else {
+        this.#serve = null;
+        if (receiver(f) !== f.from) (hitter === this.#me ? this.#them : this.#me).hop();
+        if (f.from !== you) hitter.swing(f.shot === 'clang' ? 'ring' : f.shot);
+        this.#burst(this.#ball.position);
+        if (f.from === you && state.event.grade === 'perfect') this.#kick = 1;
+        hitSound(state.event.grade === 'perfect' ? 1 : state.event.grade === 'good' ? 0.6 : 0.3);
+      }
+    }
+    if (!f && this.#flight && !this.#loose) {
+      const fault = state.event.type === 'fault';
+      this.#loose = fault ? new THREE.Vector3(Math.random() < 0.5 ? -1.9 : 1.9, 3.4, state.event.by === you ? -2.6 : 2.6) : this.#exitSpeed(this.#flight);
+    }
+    this.#flight = f;
+    const { event, phase } = state;
+    if (phase === 'point') this.#serve ??= this.#send((event.type === 'start' ? event.by : other(event.by)) === you ? this.#me : this.#them, event.type === 'start' ? 0 : 700, 2300);
+    else if (phase !== 'rally') this.#serve = null;
+    const lost = event.type === 'miss' || event.type === 'fault';
+    const mood = (p: Player): Mood => (phase === 'over' ? (state.winner === p ? 'win' : 'lose')
+      : phase === 'waiting' ? 'rest' : phase === 'point' && lost ? (event.by === p ? 'down' : 'up') : 'play');
+    this.#moods = [mood(you), mood(other(you))];
+    this.#over = phase === 'over';
+  }
+
+  #send(by: Athlete, wait: number, dur: number) { return { by, from: null, at: performance.now() + wait, dur, tossed: null, struck: false }; }
+
+  /** The ball rolls to the server, who picks it up, tosses it and strikes it with the hip. Returns false when the ball is not being served. */
+  #serveBall(now: number, serverNow: number): boolean {
+    const s = this.#serve, f = this.#flight, ball = this.#ball.position;
+    if (!s || now < s.at) return false;
+    const left = f ? f.start - serverNow : Infinity;
+    s.by.serve = f ? left : null;
+    if (left < 60 && !s.struck) {
+      s.struck = true;
+      s.by.swing('safe');
+    }
+    if (left <= 0) {
+      this.#serve = null;
+      this.#blendAt = -1e9; // the toss ends exactly where the flight begins
+      hitSound(0.6);
+      this.#burst(ball);
+      (s.by === this.#me ? this.#them : this.#me).hop();
+      return false;
+    }
+    this.#loose = null;
+    s.from ??= ball.clone();
+    if (left < TOSS_MS) {
+      s.tossed ??= ball.clone();
+      const T = TOSS_MS / 1000, t = T - left / 1000, to = this.#toView(ballAt(f!, 0)), up = (to.y - s.tossed.y) / T + 4.9 * T;
+      ball.lerpVectors(s.tossed, to, t / T).setY(s.tossed.y + up * t - 4.9 * t * t);
+      return true;
+    }
+    const run = Math.min(1, (now - s.at) / s.dur), far = 1 - (1 - run) ** 1.3, { x, z } = s.by.group.position;
+    const feet = new THREE.Vector3(x, RADIUS, z + (s.by === this.#me ? -0.42 : 0.42));
+    // Thrown back in by the people behind the court: three bounces, each lower, then it rolls.
+    const arc = [0, 0.4, 0.66, 0.84].findLast((from) => run >= from)!, size = [0.4, 0.26, 0.18, 0][[0, 0.4, 0.66, 0.84].indexOf(arc)], k = size ? (run - arc) / size : 0;
+    ball.lerpVectors(s.from, feet, far).setY(RADIUS + (arc ? 0 : (s.from.y - RADIUS) * (1 - k)) + 4.9 * (size * s.dur / 1000) ** 2 * k * (1 - k));
+    if (left < GRAB_MS) ball.lerp(s.by.hands, Math.min(1, (GRAB_MS - left) / 160));
+    return true;
+  }
+
+  /** Commits to the ball at once; the hip goes through it when it arrives. */
+  swing(shot: Shot, err: number) {
+    this.#tapped = Math.abs(err) <= OK_MS;
+    clearTimeout(this.#strike);
+    this.#strike = window.setTimeout(() => this.#me.swing(shot), Math.max(0, -err - 60));
+  }
+
+  #exitSpeed(f: Flight) {
+    const v = this.#toView(ballAt(f, 1)).sub(this.#toView(ballAt(f, 0.97)));
+    return v.divideScalar((0.03 * f.dur) / 1000).clampLength(0, 14);
+  }
+
+  #burst(at: THREE.Vector3) {
+    const p = this.#dust.geometry.attributes.position;
+    for (let i = 0; i < 18; i++) {
+      p.setXYZ(this.#dustNext, at.x, at.y, at.z);
+      this.#dustSpeed[this.#dustNext].randomDirection().multiplyScalar(1 + Math.random() * 1.8);
+      this.#dustNext = (this.#dustNext + 1) % DUST;
+    }
+  }
+
+  #moveBall(now: number, serverNow: number, dt: number) {
+    const ball = this.#ball.position;
+    if (this.#serveBall(now, serverNow)) return;
+    const f = this.#flight;
+    if (f && !this.#loose) {
+      const u = Math.max(0, (serverNow - f.start) / f.dur);
+      const mine = receiver(f) === this.#you;
+      if (f.shot === 'clang' && !this.#clanged && u >= CLANG_AT) {
+        this.#clanged = true;
+        stoneSound();
+        this.#burst(ball);
+      }
+      const late = serverNow - f.start - f.dur;
+      // Someone who will not get there stretches just before the ball lands; someone who forgot to hit reacts just after.
+      if (f.shot !== 'ring' && !this.#missed && !(mine && this.#tapped)) {
+        const who = mine ? this.#me : this.#them, spot = this.#toView(ballAt(f, 1)), { x, z } = who.group.position;
+        if (late > (Math.hypot(spot.x - x, spot.z - z) > REACH ? -150 : 130)) {
+          this.#missed = true;
+          who.miss(spot);
+        }
+      }
+      // A rival's hit takes a moment to reach this phone, so their ball waits that little bit.
+      if (u > 1.001 && (f.shot === 'ring' || (mine ? !this.#tapped : late > 90))) this.#loose = this.#exitSpeed(f);
+      else {
+        // Past the end, hold the ball at the hip until the server says what happened.
+        const target = this.#toView(ballAt(f, Math.min(u, 1)));
+        const blend = Math.min(1, (now - this.#blendAt) / 160);
+        const was = ball.y;
+        ball.lerpVectors(this.#blendFrom, target, blend);
+        // A thud and a puff of dust where it bounces: they also tell the player it is time to get ready.
+        if (this.#falling && ball.y > was && was < 0.6) {
+          hitSound(0.2);
+          this.#burst(ball);
+        }
+        this.#falling = ball.y < was;
+      }
+    }
+    if (this.#loose) {
+      this.#loose.y -= 9.8 * dt;
+      ball.addScaledVector(this.#loose, dt);
+      if (ball.y < RADIUS && this.#loose.y < 0) {
+        ball.y = RADIUS;
+        this.#loose.multiplyScalar(0.8);
+        this.#loose.y *= -0.9;
+      }
+      if (Math.abs(ball.z) > 17 && ball.z * this.#loose.z > 0) this.#loose.z *= -0.3;
+      if (Math.abs(ball.x) > 3.5 && ball.x * this.#loose.x > 0) this.#loose.x *= -0.5;
+    }
+  }
+
+  #drawCue(serverNow: number) {
+    const f = this.#flight;
+    const incoming = !!f && receiver(f) === this.#you && serverNow >= seenAt(f) && !this.#tapped && !this.#loose;
+    this.#spot.visible = this.#cue.visible = incoming;
+    if (!incoming) return;
+    this.#cue.position.set(this.#you === 0 ? f.x1 : -f.x1, HIP_Y, f.z1);
+    this.#spot.position.set(this.#cue.position.x, 0.03, f.z1);
+    this.#spot.material.color.set(this.far < REACH ? '#ffd23d' : '#ffffff');
+    this.#cue.quaternion.copy(this.#camera.quaternion);
+    const left = f.start + f.dur - serverNow;
+    this.#cueRing.scale.setScalar(1 + Math.max(0, left / CUE_MS) * 3.2);
+    this.#cueRing.material.opacity = THREE.MathUtils.clamp(1.3 - left / CUE_MS, 0, 1);
+    const colour = Math.abs(left) <= PERFECT_MS ? '#ffd34d' : '#ffffff';
+    this.#cueRing.material.color.set(colour);
+    this.#cueGoal.material.color.set(colour);
+  }
+
+  /** `serverNow` is the server's clock as this phone estimates it. */
+  render(serverNow: number) {
+    const now = performance.now();
+    const elapsed = now - this.#last;
+    this.#last = now;
+    const dt = Math.min(elapsed / 1000, 0.05);
+    const t = now / 1000;
+
+    this.#clock = serverNow;
+    this.#me.serve = this.#them.serve = null;
+    this.#moveBall(now, serverNow, dt);
+    this.#control(serverNow);
+    this.#drawCue(serverNow);
+    const ball = this.#ball.position;
+    this.#ball.rotation.x -= dt * 9;
+    this.#ball.rotation.z += dt * 3;
+    const f = this.#flight;
+    // The server winds up for the toss just as for any other ball.
+    const due = (p: Player, player: Athlete) => player.serve ?? (f && f.shot !== 'ring' && receiver(f) === p ? f.start + f.dur - serverNow : null);
+    this.#me.due = due(this.#you, this.#me);
+    this.#them.due = due(other(this.#you), this.#them);
+    // Nobody celebrates before the ball is through the ring.
+    const flying = this.#over && f && serverNow < f.start + f.dur, ended = this.#over && !flying;
+    [this.#me.mood, this.#them.mood] = flying ? ['play', 'play'] : this.#moods;
+    this.#me.toCamera = ended;
+    this.#close += (Number(ended) - this.#close) * (1 - Math.exp(-dt * 1.8));
+    for (const player of [this.#me, this.#them]) {
+      player.look.copy(ball);
+      player.update(dt, t);
+    }
+    this.#world.update(t, Math.min(elapsed / 1000, 1));
+    this.#bloom.strength = 0.22 + this.#world.night * 0.3;
+    // Keeps a dark ball easy to follow in the dark.
+    this.#ball.material.emissiveIntensity = this.#world.night * 0.16;
+
+    const p = this.#dust.geometry.attributes.position;
+    this.#dustSpeed.forEach((v, i) => {
+      v.y -= 5 * dt;
+      p.setXYZ(i, p.getX(i) + v.x * dt, p.getY(i) + v.y * dt, p.getZ(i) + v.z * dt);
+    });
+    p.needsUpdate = true;
+
+    this.#aim(dt);
+    this.#oddFrame = !this.#oddFrame;
+    if (this.#oddFrame) this.#renderer.shadowMap.needsUpdate = true;
+    this.#composer.render();
+    this.#keepSmooth(elapsed);
+  }
+
+  #aim(dt: number) {
+    const tall = this.#camera.aspect < 1;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const { x, z } = this.#me.group.position;
+    // Turn towards the ring for a winning shot, and nudge forward on a perfect hit.
+    const f = this.#flight;
+    this.#toRing += (Number(!calm && !!f && (f.shot === 'ring' || this.#clock < seenAt(f))) - this.#toRing) * (1 - Math.exp(-dt * 2.5));
+    this.#kick *= Math.exp(-dt * 7);
+    this.#camera.position.set(x * 0.3, tall ? 4.6 : 3.1, (tall ? 16.6 : 16.2) + (z - BASE_Z) * 0.45 - (calm ? 0 : this.#kick * 0.45) - this.#toRing * 1.5);
+    this.#look.set(x * 0.12, tall ? 2.2 : 2.4, -2);
+    if (f) this.#look.lerp(this.#toView([f.side * RING_X, RING_Y, 0]), this.#toRing * 0.45);
+    // Come close at the end, with the player on the right, beside the result.
+    const beside = tall ? 0 : 0.95;
+    this.#camera.position.lerp(new THREE.Vector3(x - 0.15, 1.5, z + (tall ? 3.9 : 3.5)), this.#close);
+    this.#look.lerp(new THREE.Vector3(x - beside, tall ? 0.5 : 1, z), this.#close);
+    if (this.#fitting) {
+      this.#camera.position.set(x + 0.4, 1.45, z + (tall ? 4.6 : 3.1));
+      this.#look.set(x, tall ? 0.4 : 1.08, z);
+    }
+    this.#camera.lookAt(this.#look);
+  }
+
+  /** Finds the best picture this device can draw smoothly. */
+  #keepSmooth(elapsed: number) {
+    if (this.#steady || elapsed > 600 || this.#last < this.#judgeFrom) return; // over 600 ms means the tab was in the background
+    if (this.#times.push(elapsed) < 90) return;
+    // The middle value, so that one pause while something loads does not cost sharpness for the whole match.
+    const typical = this.#times.sort((a, b) => a - b)[45];
+    this.#times = [];
+    if (typical > 21) {
+      this.#mayRise = false;
+      if (typical < this.#slowFrom.typical * 0.92) this.#slowFrom = { level: this.#level, typical };
+      else if (this.#level >= this.#slowFrom.level + 2) {
+        // Two steps down gained nothing: the device itself is capping frames, as iPhones do in Low Power Mode.
+        this.#level = this.#slowFrom.level;
+        this.#steady = true;
+        return this.#resize();
+      }
+      if (this.#level < LEVELS.length - 1) {
+        this.#level++;
+        this.#resize();
+      }
+    } else if (this.#mayRise) {
+      this.#mayRise = false;
+      this.#level--;
+      this.#resize();
+    }
+  }
+}

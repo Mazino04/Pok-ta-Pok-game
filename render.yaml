@@ -1,0 +1,10 @@
+# Settings Render (render.com) reads when you choose New > Blueprint.
+services:
+  - type: web
+    name: pok-ta-pok
+    runtime: node
+    plan: free # sleeps after 15 quiet minutes; 0.5c-512mb stays awake (paid)
+    region: virginia # cannot be changed later
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
