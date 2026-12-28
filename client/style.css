@@ -95,7 +95,7 @@ fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-of
 #teams .you { border-image-source: var(--chosen); }
 .row { display: flex; gap: .6rem; }
 .row button { flex: 1; padding-inline: .6rem; }
-.samsung .onApple, #installHelp:not(.samsung) .onSamsung { display: none; }
+.apple .onChrome, #installHelp:not(.apple) .onApple { display: none; }
 #menu [data-screen], .panel { animation: open .18s ease-out; }
 @keyframes open { from { opacity: 0; scale: .97; } }
 #roomCode { font-size: 1.9rem; line-height: 1; letter-spacing: .14em; margin-left: .3rem; vertical-align: -.15em; color: var(--gold); user-select: all; }

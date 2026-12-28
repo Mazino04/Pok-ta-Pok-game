@@ -444,10 +444,14 @@ const installed = matchMedia('(display-mode: fullscreen), (display-mode: standal
 type Lockable = ScreenOrientation & { lock?(to: 'landscape'): Promise<void> };
 if (installed && matchMedia('(pointer: coarse)').matches) void (screen.orientation as Lockable | undefined)?.lock?.('landscape').catch(() => {});
 
-// Any tap on a phone goes full screen. iPhones only allow that from the home screen, so there this does nothing.
+// The first tap on a phone goes full screen. iPhones only allow that from the home screen, so there this does nothing.
+// Someone who leaves full screen stays out until the next match, instead of being thrown back in by any tap.
+let leftFull = false;
+addEventListener('fullscreenchange', () => { leftFull = !document.fullscreenElement; });
 addEventListener('click', async (e) => {
   // Sharing and installing need the tap for themselves.
   if (!matchMedia('(pointer: coarse)').matches || installed || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, #installHelp, input')) return;
+  if (leftFull && !(e.target as HTMLElement).closest('#start, #begin, #rematch, #lessonPlay, #join .primary')) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   } catch { /* not supported here */ }
@@ -608,25 +612,23 @@ if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() =
 
 // Android and desktop browsers offer to install on secure (https) addresses; iPhones only by hand from the Share menu.
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
-let installPrompt: InstallPrompt | undefined;
-addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  installPrompt = e as InstallPrompt;
-  show('install', true);
-});
+declare global { interface Window { installPrompt?: InstallPrompt } } // kept by index.html, which listens before this file has loaded
+const agent = navigator.userAgent, samsung = /SamsungBrowser/.test(agent); // its installs do not work, so there is no button there
+const apple = (navigator as Navigator & { standalone?: boolean }).standalone === false; // only iPhones and iPads have this
+const offerInstall = () => show('install', !installed && !samsung && (!!window.installPrompt || apple || /Android.*Chrome\//.test(agent)));
+addEventListener('installoffer', offerInstall);
 addEventListener('appinstalled', () => show('install', false));
-// Samsung's browser no longer says when a page can be installed, but its own menu can do it.
-const samsung = /SamsungBrowser/.test(navigator.userAgent);
-if (!installed && (samsung || (navigator as Navigator & { standalone?: boolean }).standalone === false)) show('install', true); // only iPhones and iPads have "standalone"
-$('installHelp').classList.toggle('samsung', samsung);
+offerInstall();
+$('installHelp').classList.toggle('apple', apple);
 $('install').onclick = async () => {
-  if (!installPrompt) {
+  const offer = window.installPrompt;
+  if (!offer) {
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's menu
     return $<HTMLDialogElement>('installHelp').showModal();
   }
-  await installPrompt.prompt();
-  installPrompt = undefined; // a prompt works once
-  show('install', false);
+  window.installPrompt = undefined; // an offer works once; after that the button explains Chrome's own menu
+  await offer.prompt();
+  offerInstall();
 };
 
 const invited = new URLSearchParams(location.search).get('room');

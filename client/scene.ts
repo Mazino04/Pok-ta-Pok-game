@@ -59,6 +59,7 @@ export class View {
   #blendAt = -1e9;
   #last = performance.now();
   #oddFrame = false;
+  #started = false; // the first picture has been drawn
   #times: number[] = [];
   #level = LEVELS.length > 1 && LEVELS[0].ratio > 2 ? 1 : 0;
   #mayRise = this.#level > 0;
@@ -125,7 +126,12 @@ export class View {
     this.#composer.addPass(this.#bloom);
     this.#composer.addPass(new OutputPass());
     // Fires after the canvas really has its new size; on iPhones the window's own resize event comes too soon.
-    new ResizeObserver(() => this.#resize()).observe(canvas);
+    new ResizeObserver(() => {
+      // Going in or out of full screen is slow for a moment on any device, and says nothing about its speed.
+      this.#times = [];
+      this.#judgeFrom = Math.max(this.#judgeFrom, performance.now() + 1500);
+      this.#resize();
+    }).observe(canvas);
     this.#resize();
     // Prepare every material side by side in the background, for the target they will be drawn to, so the menu answers at once.
     this.#renderer.setRenderTarget(this.#composer.readBuffer);
@@ -157,6 +163,8 @@ export class View {
     this.#composer.setPixelRatio(pixelRatio);
     this.#composer.setSize(w, h);
     if (glow) this.#bloom.setSize(w * pixelRatio * glow, h * pixelRatio * glow); // soft anyway, so half the size looks the same
+    // A new size wipes the canvas. Draw again at once, or the empty picture shows as a flicker.
+    if (this.#started) this.#composer.render();
   }
 
   /** Turns court coordinates into this player's view, where they are always at +z. */
@@ -472,6 +480,7 @@ export class View {
     this.#oddFrame = !this.#oddFrame;
     if (this.#oddFrame) this.#renderer.shadowMap.needsUpdate = true;
     this.#composer.render();
+    this.#started = true;
     this.#keepSmooth(elapsed);
   }
 

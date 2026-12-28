@@ -13,7 +13,7 @@ Open the address it prints. Phones on the same Wi-Fi can use the second address.
 - `shared/rules.ts`: timing windows, shot speeds, points to win, ball paths
 - `server/`: the match engine and room codes (Colyseus). The server decides every result.
 - `client/`: the 3D scene, players, sound and controls (Three.js). `body.ts` builds the skin and clothes; `athlete.ts` moves them. Day, evening and night are set at the end of `world.ts`; the host picks one when creating the match; the flag is `public/flag.png`. The temple (`public/castillo.webp`) and wall stone (`public/stone.webp`) are cut from a photo of El Castillo. The second place, Caana at Caracol, is in `plaza.ts`; its jungle and mound (`public/caracol.webp`) are cut from `art/photos/caracol.webp`. The host picks the place too; the names are `PLACES` in `shared/rules.ts`.
-- The game can be installed as a full-screen app from an `https` address (on iPhone: Share, then Add to Home Screen; in Samsung's browser: menu, Add page to, App screen). The installed app opens on its side on Android.
+- The game can be installed as a full-screen app from an `https` address (on iPhone: Share, then Add to Home Screen; Samsung's browser gets no install button, use Chrome there). The installed app opens on its side on Android.
 - Add `?stats` to the address to see frames per second, quality and lag
 - `npm test`: rules and match tests
 - `npm run dev`: live-reloading client; run `npm start` alongside it

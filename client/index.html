@@ -13,6 +13,10 @@
   <link rel="manifest" href="/app.webmanifest">
   <link rel="icon" href="/icon-192.png">
   <link rel="stylesheet" href="./style.css">
+  <script>
+    // Chrome offers to install about a second after opening, often before the game itself has loaded, so keep the offer.
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installPrompt = e; dispatchEvent(new Event('installoffer')); });
+  </script>
 </head>
 <body>
   <canvas id="view" aria-label="Ball court"></canvas>
@@ -122,7 +126,7 @@
 
   <dialog id="installHelp" aria-labelledby="installTitle">
     <h2 id="installTitle">Install the game</h2>
-    <ol class="onSamsung"><li>Tap the menu (three lines) at the bottom of Samsung Internet.</li><li>Choose "Add page to", then "App screen". If it is not there, choose "Home screen".</li><li>Open Pok ta Pok from your apps.</li></ol>
+    <ol class="onChrome"><li>Tap the menu (three dots) at the top of Chrome.</li><li>Choose "Add to Home screen", then "Install".</li><li>Open Pok ta Pok from your home screen.</li></ol>
     <ol class="onApple"><li>Tap the Share button in Safari.</li><li>Choose "Add to Home Screen", then "Add".</li><li>Open Pok ta Pok from your home screen.</li></ol>
     <form method="dialog"><button class="primary">Close</button></form>
   </dialog>
