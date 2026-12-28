@@ -19,25 +19,25 @@
 
   <div id="vignette"></div>
 
-  <div id="pad" aria-hidden="true" hidden><div id="stick"><i id="knob"></i></div></div>
+  <div id="pad" aria-hidden="true" hidden><div id="stick"><i id="knob"></i><kbd id="stickKeys"></kbd></div></div>
 
   <div id="hud" hidden>
     <div class="score" aria-live="polite">
-      <span class="side me">You <b id="myScore">0</b><svg id="myGlyph" viewBox="0 0 24 24" aria-hidden="true"></svg></span>
+      <span class="side me"><span id="myName">You</span> <b id="myScore">0</b><svg id="myGlyph" viewBox="0 0 24 24" aria-hidden="true"></svg></span>
       <span class="side them"><svg id="theirGlyph" viewBox="0 0 24 24" aria-hidden="true"></svg><b id="theirScore">0</b> <span id="theirName">Rival</span></span>
     </div>
     <p id="status" role="status"></p>
     <p id="grade" aria-hidden="true"></p>
   </div>
   <div class="corner">
-    <span><button id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button> <button id="install" hidden>Install app</button></span>
+    <span><button id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button> <button id="keys"></button> <button id="install" hidden>Install app</button></span>
     <button id="leave" hidden>Leave</button>
   </div>
 
   <div id="actions" hidden>
-    <button data-shot="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>Ring<small id="ringNote">wins it all</small><kbd>L</kbd></button>
-    <button data-shot="low"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9 9 9-9M16 8h5v5"/></svg>Low shot<small>fast, risky</small><kbd>K</kbd></button>
-    <button data-shot="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18C7 3 16 3 20 14M21 8v6h-6"/></svg>Return<small>safe</small><kbd>Space</kbd></button>
+    <button data-shot="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>Ring<small id="ringNote">wins it all</small><kbd></kbd></button>
+    <button data-shot="low"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9 9 9-9M16 8h5v5"/></svg>Low shot<small>fast, risky</small><kbd></kbd></button>
+    <button data-shot="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18C7 3 16 3 20 14M21 8v6h-6"/></svg>Return<small>safe</small><kbd></kbd></button>
     <p id="prompt" aria-hidden="true"></p>
   </div>
 
@@ -57,9 +57,9 @@
         <div><h1>Pok ta Pok</h1><p>The Maya ballgame of Belize</p></div>
       </header>
       <nav>
-        <button id="create" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create a match<small>Your friend scans to join</small></span></button>
+        <button id="create" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create a match<small>1v1 or 2v2, friends scan to join</small></span></button>
         <button id="joinOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-8M4 12h11M11 8l4 4-4 4"/></svg><span>Join match<small>Enter a code</small></span></button>
-        <button id="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg><span>Practice<small>Play the trainer</small></span></button>
+        <button id="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg><span>Practice<small>Play the trainers</small></span></button>
         <button id="playerOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20.5c.8-4 3.7-6 7.500-6s6.700 2 7.500 6"/></svg><span>Your player</span></button>
         <button id="learn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.200 2.700c-.8.400-1.200 1-1.200 1.900v.4M12 17.500v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18"/></svg><span>How to play</span></button>
       </nav>
@@ -71,12 +71,17 @@
 
     <form id="setup" data-screen="setup" hidden>
       <header><button type="button" class="back">Back</button><h2 id="setupTitle"></h2></header>
+      <fieldset class="players">
+        <legend>How many players</legend>
+        <label><input type="radio" name="players" value="2" checked><span>1 v 1</span></label>
+        <label><input type="radio" name="players" value="4"><span>2 v 2</span></label>
+      </fieldset>
       <fieldset class="places">
         <legend>Choose the temple</legend>
         <label><input type="radio" name="place" value="castillo" checked><span><i></i>El Castillo<small>Xunantunich</small></span></label>
         <label><input type="radio" name="place" value="caracol"><span><i></i>Caana<small>Caracol</small></span></label>
       </fieldset>
-      <fieldset>
+      <fieldset class="times">
         <legend>Choose the time of day</legend>
         <label><input type="radio" name="time" value="day"><span><i></i>Day</span></label>
         <label><input type="radio" name="time" value="evening"><span><i></i>Evening</span></label>
@@ -87,7 +92,7 @@
 
     <form id="join" data-screen="join" hidden>
       <header><button type="button" class="back">Back</button><h2>Join a match</h2></header>
-      <label for="code">Scan the code on your rival's screen with your phone camera, or type its 5 letters</label>
+      <label for="code">Point your phone camera at the code on your friend's screen, or type its 5 letters</label>
       <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z]{5}" title="5 letters">
       <button class="primary">Join</button>
     </form>
@@ -97,10 +102,15 @@
   <section id="lobby" class="panel" hidden>
     <svg id="qr" role="img" aria-label="QR code that opens this match" viewBox="-3 -3 39 39" shape-rendering="crispEdges"><path/></svg>
     <h2>Scan to join</h2>
-    <p>Your rival points their phone camera here.<span id="wifi"> Both of you need the same Wi-Fi.</span></p>
+    <p><span id="lobbyWho"></span><span id="wifi"> Everyone needs the same Wi-Fi.</span></p>
     <p>Or type this code <strong id="roomCode"></strong></p>
-    <button id="share" class="primary">Share link</button>
-    <p id="shareNote" role="status">The match starts when they join.</p>
+    <div id="teams" hidden>
+      <b>Team 1</b><b>Team 2</b>
+      <button data-seat="0"></button><button data-seat="1"></button>
+      <button data-seat="2"></button><button data-seat="3"></button>
+    </div>
+    <div class="row"><button id="share">Share link</button><button id="begin" class="primary" hidden>Start match</button></div>
+    <p id="shareNote" role="status"></p>
   </section>
 
   <section id="result" class="panel" hidden>
@@ -111,8 +121,9 @@
   </section>
 
   <dialog id="installHelp" aria-labelledby="installTitle">
-    <h2 id="installTitle">Install on iPhone or iPad</h2>
-    <ol><li>Tap the Share button in Safari.</li><li>Choose "Add to Home Screen", then "Add".</li><li>Open Pok ta Pok from your home screen.</li></ol>
+    <h2 id="installTitle">Install the game</h2>
+    <ol class="onSamsung"><li>Tap the menu (three lines) at the bottom of Samsung Internet.</li><li>Choose "Add page to", then "App screen". If it is not there, choose "Home screen".</li><li>Open Pok ta Pok from your apps.</li></ol>
+    <ol class="onApple"><li>Tap the Share button in Safari.</li><li>Choose "Add to Home Screen", then "Add".</li><li>Open Pok ta Pok from your home screen.</li></ol>
     <form method="dialog"><button class="primary">Close</button></form>
   </dialog>
 

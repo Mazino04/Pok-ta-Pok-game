@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match } from '../server/match.ts';
-import { BASE_Z, CLOSE, GOOD_MS, HIP_Y, MAX_LAG_MS, OK_MS, REACH, RING_AT, RING_CHARGE, RING_MS, RING_X, RING_Y, RUN_SPEED, WIN_SCORE, ballAt, landing, other, receiver, resolveSwing, type Flight, type Player } from '../shared/rules.ts';
+import { BASE_Z, CLOSE, GOOD_MS, HIP_Y, MAX_LAG_MS, OK_MS, REACH, RING_AT, RING_CHARGE, RING_MS, RING_X, RING_Y, RUN_SPEED, WIN_SCORE, ballAt, landing, other, receiver, resolveSwing, sideOf, type Flight, type Player } from '../shared/rules.ts';
 
 function rally() {
   const m = new Match();
@@ -138,7 +138,7 @@ test('no serve while a player is disconnected; leaving forfeits', () => {
 
 test('every ball path joins the two players without jumps, and ring shots pass through the ring', () => {
   for (const shot of ['safe', 'low', 'ring', 'clang'] as const) for (const from of [0, 1] as Player[]) {
-    const f: Flight = { from, shot, x0: 1, z0: 7, x1: -2, z1: 9.5, side: 1, start: 0, dur: shot === 'clang' ? 3300 : 2200 };
+    const f: Flight = { from, by: from, to: other(from), shot, x0: 1, z0: 7, x1: -2, z1: 9.5, side: 1, start: 0, dur: shot === 'clang' ? 3300 : 2200 };
     const dir = from === 0 ? 1 : -1;
     assert.deepEqual(ballAt(f, 0), [1, HIP_Y, dir * 7]);
     if (shot !== 'ring') ballAt(f, 1).forEach((v, i) => assert.ok(Math.abs(v - [-2, HIP_Y, dir * (shot === 'clang' ? 9.5 : -9.5)][i]) < 1e-9));
@@ -149,13 +149,13 @@ test('every ball path joins the two players without jumps, and ring shots pass t
       assert.ok(a[1] > 0.15, `${shot} goes underground at ${u}`);
     }
   }
-  const [x, y, z] = ballAt({ from: 0, shot: 'ring', x0: 1, z0: BASE_Z, x1: 0, z1: BASE_Z, side: 1, start: 0, dur: 1500 }, RING_AT);
+  const [x, y, z] = ballAt({ from: 0, by: 0, to: 1, shot: 'ring', x0: 1, z0: BASE_Z, x1: 0, z1: BASE_Z, side: 1, start: 0, dur: 1500 }, RING_AT);
   assert.ok(Math.abs(x - RING_X) < 1e-9 && Math.abs(y - RING_Y) < 1e-9 && Math.abs(z) < 1e-9);
 });
 
 test('the ball falls with real gravity, bounces once, and always leaves time to react', () => {
   for (const [dur, tallest] of [[2900, 4.8], [1615, 2]]) {
-    const f: Flight = { from: 0, shot: 'safe', x0: 0, z0: BASE_Z, x1: 0, z1: BASE_Z, side: 1, start: 0, dur };
+    const f: Flight = { from: 0, by: 0, to: 1, shot: 'safe', x0: 0, z0: BASE_Z, x1: 0, z1: BASE_Z, side: 1, start: 0, dur };
     const y = (ms: number) => ballAt(f, ms / dur)[1];
     let bounces = 0;
     for (let ms = 20; ms < dur - 20; ms += 10) {
@@ -166,4 +166,31 @@ test('the ball falls with real gravity, bounces once, and always leaves time to 
     assert.equal(bounces, 1);
   }
   for (const shot of ['safe', 'low'] as const) assert.ok((resolveSwing(shot, 0, 99) as { dur: number }).dur >= 1600);
+});
+
+test('2v2: the nearest partner is asked, either may hit, and everyone gets to serve', () => {
+  const m = new Match(4);
+  m.state.online = [true, true, true, true];
+  m.start(0);
+  const servers = new Set<number>();
+  let now = 0;
+  while (m.state.phase !== 'over') {
+    m.tick((now += 50));
+    const f = m.state.flight;
+    if (m.state.phase !== 'rally' || !f) continue;
+    servers.add(f.by);
+    const side = receiver(f), land = landing(f), far = (seat: number) => Math.hypot(m.pos[seat].x - land.x, m.pos[seat].z - land.z);
+    assert.equal(sideOf(f.to), side);
+    assert.ok(far(f.to) <= far((f.to + 2) % 4), 'the nearest one is asked');
+    now = f.start + f.dur;
+    if (m.state.rally < 2) {
+      const partner = (f.to + 2) % 4;
+      m.pos[partner] = land;
+      assert.equal(m.swing(f.by, now, 'safe', now), false, 'the team that hit it cannot hit again');
+      assert.equal(m.swing(partner, now, 'safe', now), true, 'the partner may take it instead');
+      assert.equal(m.state.flight!.by, partner);
+    } else now += OK_MS + MAX_LAG_MS;
+  }
+  assert.equal(Math.max(...m.state.score), WIN_SCORE);
+  assert.equal(servers.size, 4);
 });

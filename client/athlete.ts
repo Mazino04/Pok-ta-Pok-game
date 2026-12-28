@@ -214,9 +214,11 @@ export class Athlete {
     out: [new Spring(10, 0.65), new Spring(10, 0.65)], fore: [new Spring(11, 0.65), new Spring(11, 0.65)], elbow: [new Spring(12, 0.6), new Spring(12, 0.6)],
   };
 
-  constructor(z: number) {
+  /** `seed` keeps players out of step with each other. */
+  constructor(z: number, seed = z) {
     this.#facing = z > 0 ? -1 : 1;
-    this.group.position.z = this.#seed = z;
+    this.group.position.z = z;
+    this.#seed = seed;
     this.#target = { x: 0, z };
     this.group.rotation.y = z > 0 ? Math.PI : 0;
     const foot = (side: 1 | -1): Foot => ({ side, x: side * 0.15 * this.#facing, z, fromX: 0, fromZ: 0, fromLift: 0, fromPoint: 0, step: 1, time: 1, lift: 0, point: 0 });

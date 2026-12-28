@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { BASE_Z, CLANG_AT, CLOSE, HIP_X, HIP_Y, OK_MS, PERFECT_MS, REACH, RING_X, RING_Y, apart, ballAt, hipSpot, landing, other, receiver, seenAt, type Flight, type Look, type Player, type Shot, type Spot, type State } from '../shared/rules.ts';
+import { BASE_Z, CLANG_AT, CLOSE, HIP_X, HIP_Y, OK_MS, PERFECT_MS, REACH, RING_X, RING_Y, apart, ballAt, hipSpot, landing, receiver, seenAt, sideOf, type Flight, type Look, type Player, type Seat, type Shot, type Spot, type State } from '../shared/rules.ts';
 import { Athlete, GRAB_MS, TOSS_MS, type Mood } from './athlete.ts';
 import { hitSound, stoneSound } from './audio.ts';
 import { buildWorld } from './world.ts';
@@ -28,6 +28,11 @@ export class View {
   #world: ReturnType<typeof buildWorld>;
   #me = new Athlete(BASE_Z);
   #them = new Athlete(-BASE_Z);
+  /** Everyone on court by seat. The partner and second rival are made when a 2v2 first needs them. */
+  #cast: Athlete[] = [this.#me, this.#them];
+  #more: [partner: Athlete, rival: Athlete] | null = null;
+  /** Marks the local player's feet when a partner stands beside them. */
+  #mark: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   #ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   #spot: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   #cue = new THREE.Group();
@@ -38,11 +43,12 @@ export class View {
   #dustNext = 0;
 
   #you: Player = 0;
+  #seat: Seat = 0;
   #flight: Flight | null = null;
   #loose: THREE.Vector3 | null = null;
   /** The ball on its way to the next server: from where it lay, rolling from `at` for `dur` ms, then held and tossed. */
   #serve: { by: Athlete; from: THREE.Vector3 | null; at: number; dur: number; tossed: THREE.Vector3 | null; struck: boolean } | null = null;
-  #tapped = false;
+  #tapped = false; // the local player has gone for this ball
   #missed = false; // the player has already gone for a ball that got away
   #strike = 0;
   #stick: Spot = { x: 0, z: 0 };
@@ -61,7 +67,7 @@ export class View {
   #slowFrom = { level: 0, typical: Infinity };
   #kick = 0;
   #toRing = 0;
-  #moods: [Mood, Mood] = ['rest', 'rest'];
+  #moods: [Mood, Mood] = ['rest', 'rest']; // by side
   #over = false;
   #close = 0; // how near the camera has come for the end of the match, 0 to 1
   #look = new THREE.Vector3();
@@ -103,7 +109,9 @@ export class View {
     this.#cueGoal.material.opacity = 0.45;
     this.#cue.add(this.#cueGoal, this.#cueRing);
     this.#cue.renderOrder = 5;
-    this.#scene.add(this.#spot, this.#cue);
+    this.#mark = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3fe0ac', transparent: true, opacity: 0.8, depthWrite: false }));
+    this.#mark.visible = false;
+    this.#scene.add(this.#spot, this.#cue, this.#mark);
 
     const dust = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3).fill(-9), 3));
     this.#dust = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#f1d6a4', size: 0.07, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -156,9 +164,19 @@ export class View {
     return this.#you === 0 ? new THREE.Vector3(x, y, z) : new THREE.Vector3(-x, y, -z);
   }
 
-  dress(mine: Look, theirs: Look) {
-    this.#me.dress(mine);
-    this.#them.dress(theirs);
+  /** Puts the right people on court: `you` is the local player's seat, with one look for each seat. */
+  dress(you: Seat, looks: Look[]) {
+    this.#you = sideOf(you);
+    this.#seat = you;
+    const four = looks.length === 4;
+    if (four && !this.#more) {
+      this.#more = [new Athlete(BASE_Z, 3), new Athlete(-BASE_Z, 5)];
+      this.#scene.add(...this.#more.map((a) => a.group));
+    }
+    const mates = [this.#me, this.#more?.[0]], rivals = [this.#them, this.#more?.[1]];
+    this.#cast = looks.map((_, seat) => (seat === you ? mates : sideOf(seat) === this.#you ? mates.slice(1) : rivals.slice(seat >> 1))[0]!);
+    this.#more?.forEach((a) => { a.group.visible = four; });
+    looks.forEach((look, seat) => this.#cast[seat].dress(look));
   }
 
   /** Close-up of the player while choosing clothes. */
@@ -207,13 +225,23 @@ export class View {
     return { x: (to.x - at.x) / far, z: (at.z - to.z) / far };
   }
 
-  rivalAt({ x, z }: Spot) { this.#them.moveTo(this.#you === 0 ? x : -x, -z); }
+  /** Where someone's spot on court is in this view. */
+  #stand(seat: Seat, { x, z }: Spot): [x: number, z: number] { return [this.#you === 0 ? x : -x, sideOf(seat) === this.#you ? z : -z]; }
 
-  place(you: Player, mine: Spot, theirs: Spot) {
-    const x = (v: number) => (you === 0 ? v : -v);
-    this.#you = you;
-    this.#me.place(x(mine.x), mine.z);
-    this.#them.place(x(theirs.x), -theirs.z);
+  otherAt(seat: Seat, at: Spot) { if (seat !== this.#seat) this.#cast[seat]?.moveTo(...this.#stand(seat, at)); }
+
+  /** Puts everyone in their place at once. Call after dress(). */
+  place(spots: Spot[]) { spots.forEach((at, seat) => this.#cast[seat].place(...this.#stand(seat, at))); }
+
+  /** Partners do not walk through each other. Everyone else gives way to the local player, who decides where they are. */
+  #apart() {
+    this.#cast.forEach((a, i) => this.#cast.slice(i + 1).forEach((b) => {
+      const p = a.group.position, q = b.group.position, x = q.x - p.x, z = q.z - p.z, far = Math.hypot(x, z) || 0.01, push = 0.7 - far;
+      if (push <= 0) return;
+      const mine = a === this.#me ? 0 : b === this.#me ? 1 : 0.5;
+      p.x -= (x / far) * push * mine; p.z -= (z / far) * push * mine;
+      q.x += (x / far) * push * (1 - mine); q.z += (z / far) * push * (1 - mine);
+    }));
   }
 
   /** The stick moves the player. Nothing else does, except the step into a ball they pressed to hit. */
@@ -231,11 +259,11 @@ export class View {
     me.drive = { x, z: -z };
   }
 
-  apply(state: State, you: Player) {
-    this.#you = you;
+  apply(state: State) {
+    const you = this.#you;
     const f = state.flight;
     if (f && f.start !== this.#flight?.start) {
-      const hitter = f.from === you ? this.#me : this.#them;
+      const hitter = this.#cast[f.by];
       this.#blendFrom.copy(this.#ball.position);
       this.#blendAt = performance.now();
       this.#loose = null;
@@ -245,10 +273,10 @@ export class View {
       if (state.event.type === 'serve') this.#serve ??= this.#send(hitter, 0, Math.max(300, f.start - this.#clock - GRAB_MS));
       else {
         this.#serve = null;
-        if (receiver(f) !== f.from) (hitter === this.#me ? this.#them : this.#me).hop();
-        if (f.from !== you) hitter.swing(f.shot === 'clang' ? 'ring' : f.shot);
+        if (receiver(f) !== f.from) this.#side(receiver(f)).forEach((a) => a.hop());
+        if (f.by !== this.#seat) hitter.swing(f.shot === 'clang' ? 'ring' : f.shot);
         this.#burst(this.#ball.position);
-        if (f.from === you && state.event.grade === 'perfect') this.#kick = 1;
+        if (f.by === this.#seat && state.event.grade === 'perfect') this.#kick = 1;
         hitSound(state.event.grade === 'perfect' ? 1 : state.event.grade === 'good' ? 0.6 : 0.3);
       }
     }
@@ -258,14 +286,16 @@ export class View {
     }
     this.#flight = f;
     const { event, phase } = state;
-    if (phase === 'point') this.#serve ??= this.#send((event.type === 'start' ? event.by : other(event.by)) === you ? this.#me : this.#them, event.type === 'start' ? 0 : 700, 2300);
+    if (phase === 'point') this.#serve ??= this.#send(this.#cast[state.server], event.type === 'start' ? 0 : 700, 2300);
     else if (phase !== 'rally') this.#serve = null;
     const lost = event.type === 'miss' || event.type === 'fault';
     const mood = (p: Player): Mood => (phase === 'over' ? (state.winner === p ? 'win' : 'lose')
       : phase === 'waiting' ? 'rest' : phase === 'point' && lost ? (event.by === p ? 'down' : 'up') : 'play');
-    this.#moods = [mood(you), mood(other(you))];
+    this.#moods = [mood(0), mood(1)];
     this.#over = phase === 'over';
   }
+
+  #side(side: Player) { return this.#cast.filter((_, seat) => sideOf(seat) === side); }
 
   #send(by: Athlete, wait: number, dur: number) { return { by, from: null, at: performance.now() + wait, dur, tossed: null, struck: false }; }
 
@@ -284,7 +314,7 @@ export class View {
       this.#blendAt = -1e9; // the toss ends exactly where the flight begins
       hitSound(0.6);
       this.#burst(ball);
-      (s.by === this.#me ? this.#them : this.#me).hop();
+      this.#side(receiver(f!)).forEach((a) => a.hop());
       return false;
     }
     this.#loose = null;
@@ -296,7 +326,7 @@ export class View {
       return true;
     }
     const run = Math.min(1, (now - s.at) / s.dur), far = 1 - (1 - run) ** 1.3, { x, z } = s.by.group.position;
-    const feet = new THREE.Vector3(x, RADIUS, z + (s.by === this.#me ? -0.42 : 0.42));
+    const feet = new THREE.Vector3(x, RADIUS, z - Math.sign(z) * 0.42);
     // Thrown back in by the people behind the court: three bounces, each lower, then it rolls.
     const arc = [0, 0.4, 0.66, 0.84].findLast((from) => run >= from)!, size = [0.4, 0.26, 0.18, 0][[0, 0.4, 0.66, 0.84].indexOf(arc)], k = size ? (run - arc) / size : 0;
     ball.lerpVectors(s.from, feet, far).setY(RADIUS + (arc ? 0 : (s.from.y - RADIUS) * (1 - k)) + 4.9 * (size * s.dur / 1000) ** 2 * k * (1 - k));
@@ -340,7 +370,7 @@ export class View {
       const late = serverNow - f.start - f.dur;
       // Someone who will not get there stretches just before the ball lands; someone who forgot to hit reacts just after.
       if (f.shot !== 'ring' && !this.#missed && !(mine && this.#tapped)) {
-        const who = mine ? this.#me : this.#them, spot = this.#toView(ballAt(f, 1)), { x, z } = who.group.position;
+        const who = this.#cast[f.to], spot = this.#toView(ballAt(f, 1)), { x, z } = who.group.position;
         if (late > (Math.hypot(spot.x - x, spot.z - z) > REACH ? -150 : 130)) {
           this.#missed = true;
           who.miss(spot);
@@ -378,8 +408,10 @@ export class View {
   #drawCue(serverNow: number) {
     const f = this.#flight;
     const incoming = !!f && receiver(f) === this.#you && serverNow >= seenAt(f) && !this.#tapped && !this.#loose;
-    this.#spot.visible = this.#cue.visible = incoming;
+    this.#spot.visible = incoming;
+    this.#cue.visible = incoming && (f.to === this.#seat || this.far <= REACH); // a ball for the partner only shows where it lands
     if (!incoming) return;
+    this.#spot.material.opacity = this.#cue.visible ? 0.85 : 0.35;
     this.#cue.position.set(this.#you === 0 ? f.x1 : -f.x1, HIP_Y, f.z1);
     this.#spot.position.set(this.#cue.position.x, 0.03, f.z1);
     this.#spot.material.color.set(this.far < REACH ? '#ffd23d' : '#ffffff');
@@ -401,7 +433,7 @@ export class View {
     const t = now / 1000;
 
     this.#clock = serverNow;
-    this.#me.serve = this.#them.serve = null;
+    for (const player of this.#cast) player.serve = null;
     this.#moveBall(now, serverNow, dt);
     this.#control(serverNow);
     this.#drawCue(serverNow);
@@ -410,18 +442,20 @@ export class View {
     this.#ball.rotation.z += dt * 3;
     const f = this.#flight;
     // The server winds up for the toss just as for any other ball.
-    const due = (p: Player, player: Athlete) => player.serve ?? (f && f.shot !== 'ring' && receiver(f) === p ? f.start + f.dur - serverNow : null);
-    this.#me.due = due(this.#you, this.#me);
-    this.#them.due = due(other(this.#you), this.#them);
+    const taker = f && f.shot !== 'ring' ? (this.#tapped ? this.#seat : f.to) : -1;
+    this.#cast.forEach((player, seat) => { player.due = player.serve ?? (seat === taker ? f!.start + f!.dur - serverNow : null); });
     // Nobody celebrates before the ball is through the ring.
     const flying = this.#over && f && serverNow < f.start + f.dur, ended = this.#over && !flying;
-    [this.#me.mood, this.#them.mood] = flying ? ['play', 'play'] : this.#moods;
+    this.#cast.forEach((player, seat) => { player.mood = flying ? 'play' : this.#moods[sideOf(seat)]; });
     this.#me.toCamera = ended;
     this.#close += (Number(ended) - this.#close) * (1 - Math.exp(-dt * 1.8));
-    for (const player of [this.#me, this.#them]) {
+    for (const player of this.#cast) {
       player.look.copy(ball);
       player.update(dt, t);
     }
+    this.#apart();
+    this.#mark.visible = this.#cast.length === 4 && !ended;
+    this.#mark.position.set(this.#me.group.position.x, 0.025, this.#me.group.position.z);
     this.#world.update(t, Math.min(elapsed / 1000, 1));
     this.#bloom.strength = 0.22 + this.#world.night * 0.3;
     // Keeps a dark ball easy to follow in the dark.

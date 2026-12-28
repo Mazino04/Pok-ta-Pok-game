@@ -12,7 +12,7 @@ const STEPS: { shot: Shot; x: number; z: number; hold?: boolean; text: string; p
   { shot: 'ring', x: 0.9, z: 9, text: 'Ring wins the match but is hard: stand in the circle, press as the gold touches', praise: 'Through the ring! That wins a match' },
 ];
 
-const base: State = { phase: 'rally', score: [0, 0], rally: 0, charge: [0, 0], flight: null, event: { type: 'wait', by: 0 }, winner: null, online: [true, true], rematch: [false, false] };
+const base: State = { phase: 'rally', score: [0, 0], rally: 0, charge: [0, 0], flight: null, event: { type: 'wait', by: 0 }, winner: null, server: 1, online: [true, true], rematch: [false, false] };
 export const IDLE: State = { ...base, phase: 'waiting' };
 
 type Say = (step: string, text: string, shot: Shot | null) => void;
@@ -29,7 +29,7 @@ export class Lesson {
   constructor(view: View, say: Say) {
     this.#view = view;
     this.#say = say;
-    view.place(0, HOME, HOME);
+    view.place([HOME, HOME]);
     this.#serve();
   }
 
@@ -70,7 +70,7 @@ export class Lesson {
       const why = Math.abs(err) <= RING_MS ? 'stand closer' : err < 0 ? 'a little later' : 'a little sooner';
       this.#flight = null;
       this.#later(contact - t, () => {
-        this.#flight = { from: 0, shot: 'clang', x0: f.x1, z0: f.z1, x1: step.x, z1: step.z, side: f.x1 > 0 ? 1 : -1, start: contact, dur: out.dur };
+        this.#flight = { from: 0, by: 0, to: 0, shot: 'clang', x0: f.x1, z0: f.z1, x1: step.x, z1: step.z, side: f.x1 > 0 ? 1 : -1, start: contact, dur: out.dur };
         this.#show(this.#flight, { type: 'hit', by: 0, grade: out.grade });
         this.#tell(`Off the rim, and back to you. Try ${why}`);
       });
@@ -81,7 +81,7 @@ export class Lesson {
       return true;
     }
     this.#flight = null;
-    const back: Flight = { from: 0, shot, x0: f.x1, z0: f.z1, x1: 0, z1: BASE_Z, side: f.x1 > 0 ? 1 : -1, start: contact, dur: shot === 'ring' ? 1500 : out.dur };
+    const back: Flight = { from: 0, by: 0, to: 1, shot, x0: f.x1, z0: f.z1, x1: 0, z1: BASE_Z, side: f.x1 > 0 ? 1 : -1, start: contact, dur: shot === 'ring' ? 1500 : out.dur };
     this.#later(contact - t, () => {
       this.#show(back, { type: shot === 'ring' ? 'ring' : 'hit', by: 0, grade: out.grade }, shot === 'ring');
       this.#tell(step.praise, false);
@@ -100,7 +100,7 @@ export class Lesson {
 
   #serve(text = STEPS[this.#step].text) {
     const now = performance.now() - this.#behind;
-    this.#flight = { from: 1, shot: 'safe', x0: HIP_X, z0: BASE_Z, x1: STEPS[this.#step].x, z1: STEPS[this.#step].z, side: 1, start: now + HOLD_MS, dur: FLIGHT_MS };
+    this.#flight = { from: 1, by: 1, to: 0, shot: 'safe', x0: HIP_X, z0: BASE_Z, x1: STEPS[this.#step].x, z1: STEPS[this.#step].z, side: 1, start: now + HOLD_MS, dur: FLIGHT_MS };
     this.#show(this.#flight, { type: 'serve', by: 1 });
     this.#tell(text);
   }
@@ -113,7 +113,7 @@ export class Lesson {
   }
 
   #show(flight: Flight | null, event: GameEvent, won = false) {
-    this.#view.apply({ ...base, flight, event, phase: won ? 'over' : 'rally', winner: won ? 0 : null }, 0);
+    this.#view.apply({ ...base, flight, event, phase: won ? 'over' : 'rally', winner: won ? 0 : null });
   }
 
   #later(ms: number, then: () => void) {

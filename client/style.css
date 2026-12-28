@@ -68,7 +68,8 @@ fieldset i { width: 100%; height: 3.6rem; border-radius: .4rem; }
 [value=day] + span i { background: radial-gradient(circle at 72% 30%, #fff6c9 0 .5rem, transparent .55rem), linear-gradient(#4d9be0, #cfe8f5 70%, #6d9a45 71%); }
 [value=evening] + span i { background: radial-gradient(circle at 30% 62%, #ffe0a0 0 .55rem, transparent .6rem), linear-gradient(#5a4a86, #e58a5b 70%, #55602f 71%); }
 [value=night] + span i { background: radial-gradient(circle at 70% 30%, #f2f0df 0 .45rem, transparent .5rem), linear-gradient(#0c1734, #2d4470 70%, #22351f 71%); }
-.places { grid-template-columns: 1fr 1fr; }
+.places, .players { grid-template-columns: 1fr 1fr; }
+.players span { padding: .45rem; font-size: 1.1rem; }
 .places span { line-height: 1.15; gap: .2rem; }
 .places small { font-size: .75rem; font-weight: 500; opacity: .85; }
 [value=castillo] + span i { background: url(/castillo.webp) 50% 88% / 190%, #9cc3e2; }
@@ -84,8 +85,17 @@ fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-of
 #result h2 { font-size: 2.6rem; }
 #lobby { width: min(35rem, calc(100% - 2rem)); grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 1.4rem; text-align: left; }
 #lobby > * { grid-column: 2; }
-#qr { grid-column: 1; grid-row: 1 / 7; width: min(15rem, 62vh, 40vw); background: #fff; }
+#qr { grid-column: 1; grid-row: 1 / 8; width: min(15rem, 62vh, 40vw); background: #fff; }
 #qr path { fill: #000; }
+/* The 2v2 lobby: two columns of places, one for each team. */
+#teams { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .6rem; text-align: center; }
+#teams b { color: var(--gold); font-size: .95rem; line-height: 1.2; }
+#teams button { padding: .2rem .5rem; min-height: 2.75rem; }
+#teams .open { opacity: .7; font-weight: 500; }
+#teams .you { border-image-source: var(--chosen); }
+.row { display: flex; gap: .6rem; }
+.row button { flex: 1; padding-inline: .6rem; }
+.samsung .onApple, #installHelp:not(.samsung) .onSamsung { display: none; }
 #menu [data-screen], .panel { animation: open .18s ease-out; }
 @keyframes open { from { opacity: 0; scale: .97; } }
 #roomCode { font-size: 1.9rem; line-height: 1; letter-spacing: .14em; margin-left: .3rem; vertical-align: -.15em; color: var(--gold); user-select: all; }
@@ -108,7 +118,8 @@ body:has(#result:not([hidden])) #status { display: none; }
 #stick { position: absolute; left: max(1.6rem, calc(var(--safe-left) + .6rem)); bottom: max(1.1rem, var(--safe-bottom)); width: 7.6rem; height: 7.6rem; border-radius: 50%; border: 3px solid rgb(233 192 106 / .8); background: radial-gradient(rgb(12 22 18 / .25), rgb(12 22 18 / .6)); display: grid; place-items: center; pointer-events: none; }
 #knob { width: 3.3rem; height: 3.3rem; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #fff8e6, #c9b88f); box-shadow: 0 .25rem .7rem rgb(0 0 0 / .6); }
 #actions svg { width: 1.9rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
-#actions kbd { display: none; font: 600 .75rem/1 inherit; opacity: .85; }
+kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; line-height: 1; }
+#keys { display: none; }
 #actions { position: fixed; right: 0; bottom: 0; width: 54%; height: 78%; touch-action: none; --right: max(1.25rem, var(--safe-right)); --bottom: max(1.1rem, var(--safe-bottom)); }
 #actions [data-shot=safe] { right: var(--right); bottom: var(--bottom); width: 7.2rem; height: 7.2rem; font-size: 1.15rem; background: radial-gradient(circle at 50% 30%, #2fae83, #11694c); }
 #actions [data-shot=low] { right: calc(var(--right) + 7.9rem); bottom: var(--bottom); width: 5.6rem; height: 5.6rem; font-size: .92rem; background: radial-gradient(circle at 50% 30%, #dc6a40, #93351a); }
@@ -137,7 +148,10 @@ body:has(#result:not([hidden])) #status { display: none; }
 @keyframes tap { 0%, 100% { translate: 0 1rem; } 50% { translate: 0 0; scale: .88; } }
 #lesson .wanted, #actions .wanted { opacity: 1; animation: wanted 1s infinite alternate; }
 @keyframes wanted { to { border-color: #ffd769; box-shadow: 0 0 1.4rem rgb(255 215 105 / .8); } }
-@media (hover: hover) and (pointer: fine) { #actions kbd { display: block; } }
+@media (hover: hover) and (pointer: fine) {
+  kbd, #keys { display: block; }
+  #stickKeys { position: absolute; bottom: calc(100% + .4rem); font-size: .9rem; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+}
 
 #lesson { position: fixed; top: var(--top); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 9rem); display: flex; align-items: center; gap: .8rem; padding: .1rem .3rem .1rem .9rem; border: 2px solid transparent; border-image: var(--frame) 16 fill / 12px; font-weight: 700; line-height: 1.2; pointer-events: none; }
 #lessonStep { color: var(--gold); }
@@ -172,6 +186,18 @@ dialog ol { margin: .7rem 0 1rem; padding-left: 1.3rem; }
 @media (max-height: 520px) and (orientation: landscape) {
   #menu:has(#setup:not([hidden])) { width: min(38rem, 76%); }
   #menu #setup:not([hidden]) { grid-template-columns: 2fr 3fr; }
+  #setup fieldset i { height: 2.5rem; }
+  #setup legend { padding-bottom: .25rem; }
+  /* Four places need the room: the heading and the code share a line, and the QR code speaks for itself. */
+  #lobby.four { grid-template-columns: auto auto minmax(0, 1fr); width: min(40rem, calc(100% - 2 * max(1rem, var(--safe-left)))); }
+  #lobby.four > * { grid-column: 2 / -1; }
+  #lobby.four > #qr { grid-column: 1; grid-row: 1 / 6; }
+  #lobby.four > h2 { grid-column: 2; font-size: 1.4rem; }
+  #lobby.four > h2 + p, #lobby.four > h2::after { display: none; }
+  #lobby.four > h2 + p + p { grid-column: 3; grid-row: 1; text-align: right; }
+  #setup .players { grid-column: 1 / -1; grid-template-columns: auto 1fr 1fr; align-items: center; }
+  #setup .players legend { float: left; padding: 0 .4rem 0 0; }
+  #setup .players span { padding: .2rem; }
   #setup > header, #setup > button { grid-column: 1 / -1; }
   #setup fieldset span { padding-inline: .2rem; height: 100%; align-content: start; }
 }
@@ -203,6 +229,7 @@ dialog ol { margin: .7rem 0 1rem; padding-left: 1.3rem; }
   #lobby { width: min(24rem, calc(100% - 2rem)); grid-template-columns: minmax(0, 1fr); text-align: center; }
   #lobby > * { grid-column: 1; }
   #qr { grid-row: auto; width: min(15rem, 62vw, 34vh); justify-self: center; }
+  .four #qr { width: min(15rem, 62vw, 25vh); }
   #lesson { max-width: calc(100% - 1.5rem); }
   /* Both thumbs reach everything along the bottom; the low shot sits higher so it clears the stick on narrow phones. */
   #pad, #actions { height: 45%; }

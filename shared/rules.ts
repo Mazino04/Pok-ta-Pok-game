@@ -1,5 +1,11 @@
 // Rules shared by the server (which decides) and the phone (which only predicts).
+/** A side of the court. In 2v2 it is a team. */
 export type Player = 0 | 1;
+/** A person's place in the match: 0 and 2 play for side 0, 1 and 3 for side 1. */
+export type Seat = number;
+export const sideOf = (seat: Seat) => (seat % 2) as Player;
+/** Two players, or two teams of two. */
+export type Size = 2 | 4;
 export type Shot = 'safe' | 'low' | 'ring';
 export type Grade = 'perfect' | 'good' | 'ok';
 export type Time = 'day' | 'evening' | 'night';
@@ -29,6 +35,8 @@ export function cleanLook(from: unknown): Look {
   return look;
 }
 export const TRAINER: Look = { head: 2, cloth: 2, paint: 1, skin: 2 };
+/** What the trainer in each seat wears. */
+export const trainerLook = (seat: Seat): Look => [{ head: 3, cloth: 3, paint: 2, skin: 3 }, TRAINER, { head: 1, cloth: 1, paint: 0, skin: 1 }, { head: 0, cloth: 4, paint: 2, skin: 0 }][seat];
 
 export const WIN_SCORE = 7;
 /** Returns a player must make before the ring shot is ready. Trying it uses them up. */
@@ -47,6 +55,9 @@ export const MAX_LAG_MS = 400;
 
 export interface Flight {
   from: Player;
+  /** Who hit it, and who is nearest to where it lands. In 2v2 a partner may take it instead. */
+  by: Seat;
+  to: Seat;
   /** 'clang' is a ring attempt that hit the rim and bounced back to the player who tried it. */
   shot: Shot | 'clang';
   /** Where it leaves and arrives: across the court, and how far from the centre line. */
@@ -71,13 +82,16 @@ export interface State {
   phase: 'waiting' | 'point' | 'rally' | 'over';
   score: [number, number];
   rally: number;
-  /** Returns each player has saved towards the ring shot. */
+  /** Returns each side has saved towards the ring shot. */
   charge: [number, number];
   flight: Flight | null;
   event: GameEvent;
   winner: Player | null;
-  online: [boolean, boolean];
-  rematch: [boolean, boolean];
+  /** Who serves this point. */
+  server: Seat;
+  /** One for each seat. */
+  online: boolean[];
+  rematch: boolean[];
 }
 
 export const other = (p: Player): Player => (p === 0 ? 1 : 0);
@@ -117,6 +131,8 @@ export const REACH_X = 2.3;
 /** Where a player stands: x across the court, z metres from the centre line. */
 export interface Spot { x: number; z: number }
 export const HOME: Spot = { x: 0, z: BASE_Z };
+/** Where a player waits for the ball. Partners share the width of the court. */
+export const homeOf = (seat: Seat, size: Size): Spot => (size === 2 ? HOME : { x: (seat < 2) === (seat % 2 === 0) ? -1.6 : 1.6, z: BASE_Z });
 export const RUN_SPEED = 5.2;
 /** Within CLOSE of the ball a hit is clean; beyond REACH the player cannot hit it. */
 export const CLOSE = 0.6;

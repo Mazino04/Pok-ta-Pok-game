@@ -2,11 +2,11 @@
   "id": "/",
   "name": "Pok ta Pok",
   "short_name": "Pok ta Pok",
-  "description": "The Maya ballgame of Belize, one against one.",
+  "description": "The Maya ballgame of Belize, for two or four players.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#14211c",
   "theme_color": "#14211c",
   "categories": [

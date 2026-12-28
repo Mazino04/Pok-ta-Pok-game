@@ -1,11 +1,13 @@
 import { Client, type Room } from '@colyseus/sdk';
-import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, type Look, type Place, type Player, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
+import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
 import { drums, pointSound, setSound, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
 import { IDLE, Lesson } from './lesson.ts';
 import { View } from './scene.ts';
 
-interface Update { you: Player; state: State; opponentHere: boolean; practice: boolean; time: Time; place: Place; looks: [Look, Look]; pos: [Spot, Spot] }
+/** What the server tells this player. Lists have one entry for each seat. */
+interface Update { you: Seat; state: State; seats: ('open' | 'player' | 'trainer')[]; host: boolean; practice: boolean; time: Time; place: Place; looks: Look[]; pos: Spot[] }
+const isTeams = (u: Update) => u.seats.length === 4;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const TOKEN = 'pok-reconnect';
@@ -32,7 +34,7 @@ let screenName: Screen = 'home';
 const LOOK = 'pok-look', LEARNED = 'pok-learned-2';
 let myLook = cleanLook(JSON.parse(localStorage.getItem(LOOK) ?? 'null'));
 let practice = false; // what the setup screen is for
-const chosen = (what: 'time' | 'place') => new FormData($<HTMLFormElement>('setup')).get(what) as string;
+const chosen = (what: 'time' | 'place' | 'players') => new FormData($<HTMLFormElement>('setup')).get(what) as string;
 const chosenTime = () => chosen('time') as Time, chosenPlace = () => chosen('place') as Place;
 
 function openScreen(name: Screen) {
@@ -49,8 +51,9 @@ function showMenu(message = '', name: Screen = 'home') {
   sessionStorage.removeItem(TOKEN);
   lesson?.stop();
   room = latest = lesson = undefined;
-  view.apply(IDLE, 0);
-  view.place(0, HOME, HOME);
+  view.dress(0, [myLook, TRAINER]);
+  view.apply(IDLE);
+  view.place([HOME, HOME]);
   letGo();
   for (const id of ['hud', 'lobby', 'result', 'leave', 'actions', 'pad', 'lesson', 'hand']) show(id, false);
   $<HTMLDialogElement>('leaveAsk').close();
@@ -58,7 +61,6 @@ function showMenu(message = '', name: Screen = 'home') {
   view.besideMenu(true);
   view.setTime(chosenTime());
   void view.setPlace(chosenPlace());
-  view.dress(myLook, TRAINER);
   openScreen(name);
   $('actions').classList.remove('guided');
   $('error').textContent = message;
@@ -116,7 +118,7 @@ async function enter(joining: Promise<Room>, failure: string) {
     const saveToken = () => sessionStorage.setItem(TOKEN, r.reconnectionToken);
     saveToken();
     r.onMessage('state', (u: Update) => { if (room === r) receive(u); });
-    r.onMessage('move', (at: Spot) => { if (room === r) view.rivalAt(at); });
+    r.onMessage('move', ([seat, at]: [Seat, Spot]) => { if (room === r) view.otherAt(seat, at); });
     r.onDrop(() => { $('status').textContent = 'Connection lost. Reconnecting…'; });
     r.onReconnect(() => { saveToken(); void syncClock(r).catch(() => {}); });
     r.onLeave(() => { if (room === r) showMenu('You were disconnected from the match.'); });
@@ -136,19 +138,19 @@ function mayaNumber(n: number) {
     + Array.from({ length: bars }, (_, i) => `<rect x="2" y="${top + high + i * 6}" width="20" height="3.6" rx="1"/>`).join('');
 }
 
-function statusText({ you, state, place }: Update): string {
-  const { event, phase } = state;
-  const mine = event.by === you;
-  if (phase !== 'over' && !state.online[other(you)]) return 'Your rival lost connection. Waiting…';
+function statusText(u: Update): string {
+  const { you, state, place } = u, { event, phase, flight } = state, side = sideOf(you), teams = isTeams(u);
+  const mine = event.by === side, rival = teams ? 'the other team' : 'your rival';
+  if (phase !== 'over' && state.online.some((on, seat) => !on && seat !== you)) return `${teams ? 'A player' : 'Your rival'} lost connection. Waiting…`;
   switch (event.type) {
     case 'start': return `${PLACES[place].temple}, ${PLACES[place].site}`;
-    case 'serve': return mine ? 'You serve. Get ready for the return' : 'The ball is coming to you';
-    case 'miss': return mine ? 'Second bounce! Point to your rival' : 'It bounced twice. Your point!';
-    case 'fault': return mine ? 'Too loose for that shot. Point to your rival' : 'Their shot fell short. Your point!';
-    case 'ring': return mine ? 'Through the ring!' : 'Your rival found the ring!';
+    case 'serve': return state.server === you ? 'You serve. Get ready for the return' : mine ? 'Your partner serves' : flight?.to === you ? 'The ball is coming to you' : 'The ball is coming to your partner';
+    case 'miss': return mine ? `Second bounce! Point to ${rival}` : 'It bounced twice. Your point!';
+    case 'fault': return mine ? `Too loose for that shot. Point to ${rival}` : 'Their shot fell short. Your point!';
+    case 'ring': return mine ? 'Through the ring!' : `${teams ? 'The other team' : 'Your rival'} found the ring!`;
     default:
-      if (state.flight?.shot === 'clang') return serverNow() < seenAt(state.flight) ? '' : mine ? 'Rebound! Hit it again' : 'They missed the ring and must hit the rebound';
-      if (state.charge[you] >= RING_CHARGE) return 'Ring is ready! Press it to win';
+      if (flight?.shot === 'clang') return serverNow() < seenAt(flight) ? '' : mine ? (flight.to === you ? 'Rebound! Hit it again' : 'Rebound! Your partner takes it') : 'They missed the ring and must hit the rebound';
+      if (state.charge[side] >= RING_CHARGE) return 'Ring is ready! Press it to win';
       return state.rally >= 6 ? `Rally ${state.rally}` : '';
   }
 }
@@ -174,39 +176,43 @@ function praise(text: string) {
 function apply(u: Update) {
   clearTimeout(rimTimer);
   const before = latest;
-  if (!before) view.place(u.you, u.pos[u.you], u.pos[other(u.you)]);
   latest = u;
-  const { you, state } = u;
+  const { you, state } = u, side = sideOf(you), teams = isTeams(u);
   const playing = state.phase !== 'waiting';
   show('menu', false);
   view.besideMenu(false);
   view.setTime(u.time);
   void view.setPlace(u.place);
   view.fitting(false);
-  view.dress(u.looks[you], u.looks[other(you)]);
+  view.dress(you, u.looks);
+  if (before?.you !== you) view.place(u.pos);
   show('leave', true);
   show('lobby', !playing);
   show('hud', playing);
   for (const id of ['actions', 'pad']) show(id, playing && state.phase !== 'over');
   $('roomCode').textContent = room!.roomId;
-  if (!playing) void invite(room!.roomId);
-  $('myScore').textContent = String(state.score[you]);
-  $('theirScore').textContent = String(state.score[other(you)]);
-  $('myGlyph').innerHTML = mayaNumber(state.score[you]);
-  $('theirGlyph').innerHTML = mayaNumber(state.score[other(you)]);
-  $('theirName').textContent = u.practice ? 'Trainer' : 'Rival';
+  if (!playing) {
+    void invite(room!.roomId);
+    showTeams(u);
+  }
+  $('myScore').textContent = String(state.score[side]);
+  $('theirScore').textContent = String(state.score[other(side)]);
+  $('myGlyph').innerHTML = mayaNumber(state.score[side]);
+  $('theirGlyph').innerHTML = mayaNumber(state.score[other(side)]);
+  $('myName').textContent = teams ? 'Us' : 'You';
+  $('theirName').textContent = teams ? 'Them' : u.practice ? 'Trainer' : 'Rival';
   $('status').textContent = statusText(u);
 
   const { event } = state, missed = state.flight?.shot === 'clang' ? state.flight : null;
   if (missed && serverNow() < seenAt(missed)) rimTimer = window.setTimeout(() => {
     $('status').textContent = statusText(u);
-    if (event.by === you) praise(`Off the rim! ${Math.abs(lastErr) <= RING_MS ? 'Get closer' : lastErr < 0 ? 'Too early' : 'Too late'}`);
+    if (missed.by === you) praise(`Off the rim! ${Math.abs(lastErr) <= RING_MS ? 'Get closer' : lastErr < 0 ? 'Too early' : 'Too late'}`);
   }, seenAt(missed) - serverNow());
-  else if (!missed && event.grade && event.by === you && event.type !== 'fault' && state.flight?.start !== before?.state.flight?.start) praise({ perfect: 'Perfect!', good: 'Good', ok: 'Just made it' }[event.grade]);
+  else if (!missed && event.grade && state.flight?.by === you && event.type !== 'fault' && state.flight?.start !== before?.state.flight?.start) praise({ perfect: 'Perfect!', good: 'Good', ok: 'Just made it' }[event.grade]);
   if (before && before.state.phase !== state.phase && (state.phase === 'over' || (state.phase === 'point' && event.type !== 'start'))) {
-    pointSound(state.phase === 'over' ? state.winner === you : event.by !== you);
+    pointSound(state.phase === 'over' ? state.winner === side : event.by !== side);
   }
-  view.apply(state, you);
+  view.apply(state);
 
   if (state.phase !== 'over') {
     clearTimeout(resultTimer);
@@ -219,18 +225,39 @@ function apply(u: Update) {
   if (state.phase === 'over') showResult(u);
 }
 
-function showResult({ you, state, opponentHere }: Update) {
-  const won = state.winner === you;
-  $('resultTitle').textContent = won ? 'You win!' : 'Rival wins';
-  const score = `${state.score[you]} to ${state.score[other(you)]}`;
+/** The 2v2 lobby: who is where. Tapping a place moves there, or swaps with the person in it. */
+function showTeams(u: Update) {
+  const teams = isTeams(u), open = u.seats.filter((s) => s === 'open').length;
+  $('lobby').classList.toggle('four', teams);
+  $('lobbyWho').textContent = teams ? 'Friends point their phone camera here.' : 'Your rival points their phone camera here.';
+  show('teams', teams);
+  show('begin', teams && u.host);
+  $('shareNote').textContent = !teams ? 'The match starts when they join.' : !u.host ? 'The match starts when the host is ready.' : open ? `${open} open: trainers fill in if you start now.` : 'Everyone is here!';
+  if (!teams) return;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#teams button')) {
+    const seat = Number(b.dataset.seat), who = seat === u.you ? 'You' : u.seats[seat] === 'open' ? 'Open' : `Player ${seat + 1}`;
+    b.textContent = who;
+    b.ariaLabel = `Team ${sideOf(seat) + 1}, ${who}${seat === u.you ? '' : '. Move here'}`;
+    b.className = seat === u.you ? 'you' : u.seats[seat];
+    b.onclick = () => { if (seat !== latest?.you) room?.send('place', seat); };
+  }
+}
+
+function showResult(u: Update) {
+  const { you, state } = u, side = sideOf(you), won = state.winner === side, teams = isTeams(u), opponentHere = !u.seats.includes('open');
+  $('resultTitle').textContent = teams ? (won ? 'Your team wins!' : 'They win') : won ? 'You win!' : 'Rival wins';
+  const score = `${state.score[side]} to ${state.score[other(side)]}`;
   let text = state.event.type === 'ring' ? `A shot through the ring ended it at ${score}.`
     : state.event.type === 'forfeit' ? `Your rival left at ${score}.` : `Final score ${score}.`;
-  if (opponentHere && state.rematch[other(you)]) text += ' Your rival wants to play again.';
+  if (teams) {
+    const ready = state.rematch.filter(Boolean).length;
+    if (ready && !u.practice) text += ` ${ready} of ${u.seats.filter((s) => s === 'player').length} want to play again.`;
+  } else if (opponentHere && state.rematch[other(side)]) text += ' Your rival wants to play again.';
   if (!opponentHere && state.event.type !== 'forfeit') text += ' Your rival has left.';
   $('resultText').textContent = text;
   const button = $<HTMLButtonElement>('rematch');
   button.disabled = !opponentHere || state.rematch[you];
-  button.textContent = state.rematch[you] ? 'Waiting for your rival…' : 'Play again';
+  button.textContent = state.rematch[you] ? (teams ? 'Waiting for the others…' : 'Waiting for your rival…') : 'Play again';
 }
 
 // --- Playing ---
@@ -239,14 +266,14 @@ function showResult({ you, state, opponentHere }: Update) {
 function swing(shot: Shot, at: number): boolean {
   if (lesson) return lesson.swing(shot, at);
   const f = latest?.state.flight;
-  if (!room || !latest || latest.state.phase !== 'rally' || !f || receiver(f) !== latest.you || swungAt === f.start) return true;
+  if (!room || !latest || latest.state.phase !== 'rally' || !f || receiver(f) !== sideOf(latest.you) || swungAt === f.start) return true;
   const t = at + clockOffset;
   const err = t - (f.start + f.dur);
   if (err < -OK_MS || view.far > REACH) return false;
   swungAt = f.start;
   lastErr = err;
   view.swing(shot, err);
-  const flip = latest.you === 0 ? 1 : -1;
+  const flip = sideOf(latest.you) === 0 ? 1 : -1;
   room.send('swing', { t, shot, at: view.spot, aim: Math.hypot(stick.x, stick.z) > 0.3 ? { x: stick.x * flip, z: stick.z } : undefined });
   navigator.vibrate?.(15);
   return true;
@@ -255,7 +282,9 @@ function swing(shot: Shot, at: number): boolean {
 const FORGIVE_MS = 700; // a press this long before the ball still counts
 let early: Shot | null = null; // a press that came too soon, kept until it can be used
 let due: number | null = null; // how long until the ball arrives, as of the last picture
-const ringReady = () => !!lesson || (latest?.state.charge[latest.you] ?? 0) >= RING_CHARGE;
+let partners = false; // the ball is coming to the partner, and out of this player's reach
+const myCharge = () => (latest ? latest.state.charge[sideOf(latest.you)] : 0);
+const ringReady = () => !!lesson || myCharge() >= RING_CHARGE;
 
 /** The first moment, before the ball arrives, when this shot turns out well. */
 const opens = (shot: Shot) => (shot === 'safe' ? OK_MS : GOOD_MS) - 20;
@@ -265,7 +294,7 @@ function press(shot: Shot, at: number) {
   b.classList.remove('pressed');
   void b.offsetWidth;
   b.classList.add('pressed');
-  if (shot === 'ring' && !ringReady()) return void ($('status').textContent = `Ring opens after ${RING_CHARGE - latest!.state.charge[latest!.you]} more returns`);
+  if (shot === 'ring' && !ringReady()) return void ($('status').textContent = `Ring opens after ${RING_CHARGE - myCharge()} more returns`);
   if (due === null) return;
   early = null;
   const soon = due > opens(shot) && !(lesson && due > FORGIVE_MS); // the guide explains a press that is far too soon
@@ -310,7 +339,7 @@ function cueButtons() {
     button.classList.toggle('idle', due === null);
     button.classList.toggle('now', button === ring ? ready && now && Math.abs(due!) <= RING_MS : now);
   }
-  const charge = ready ? RING_CHARGE : latest?.state.charge[latest.you] ?? 0;
+  const charge = Math.min(RING_CHARGE, lesson ? RING_CHARGE : myCharge());
   ring.classList.toggle('locked', !ready);
   ring.classList.toggle('ready', ready && !lesson);
   ring.style.setProperty('--charge', String(charge / RING_CHARGE));
@@ -318,7 +347,7 @@ function cueButtons() {
   if ($('ringNote').textContent !== note) $('ringNote').textContent = note;
   box.classList.toggle('closing', due !== null && due < 1100 && due > -GOOD_MS);
   if (due !== null) box.style.setProperty('--close', String(1 + Math.max(0, due) / 1100));
-  const prompt = early && !now ? (far ? 'Keep running' : 'Got it!') : now ? 'Press now!' : far ? 'Run to the circle' : due !== null && due > 0 ? 'Wait…' : '';
+  const prompt = partners ? 'Partner takes it' : early && !now ? (far ? 'Keep running' : 'Got it!') : now ? 'Press now!' : far ? 'Run to the circle' : due !== null && due > 0 ? 'Wait…' : '';
   if ($('prompt').textContent !== prompt) $('prompt').textContent = prompt;
   $('prompt').classList.toggle('now', now);
 }
@@ -362,17 +391,35 @@ for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
 pad.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const keys = new Set<string>();
+/** On a keyboard the arrows run and WASD hits, or WASD runs and J, K, L hit. Space always returns the ball. */
+let wasdRuns = localStorage.getItem('pok-keys') === 'wasd';
+const HITS: Record<string, Shot> = { Space: 'safe', KeyJ: 'safe', KeyK: 'low', KeyL: 'ring' }, WASD_HITS: Record<string, Shot> = { KeyS: 'safe', KeyA: 'low', KeyD: 'ring', KeyW: 'ring' };
+function labelKeys() {
+  const names = wasdRuns ? { safe: 'Space, J', low: 'K', ring: 'L' } : { safe: 'S, Space', low: 'A', ring: 'D' };
+  for (const b of actions) b.querySelector('kbd')!.textContent = names[b.dataset.shot as Shot];
+  $('stickKeys').textContent = wasdRuns ? 'W A S D' : 'Arrow keys';
+  $('keys').textContent = wasdRuns ? 'Keys: WASD runs' : 'Keys: arrows run, WASD hits';
+}
+labelKeys();
+$('keys').onclick = () => {
+  wasdRuns = !wasdRuns;
+  localStorage.setItem('pok-keys', wasdRuns ? 'wasd' : 'arrows');
+  keys.clear();
+  letGo();
+  labelKeys();
+  $('keys').blur(); // so that Space hits the ball next
+};
 const WAYS: Record<string, [number, number]> = { KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0], KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1] };
 const steerByKeys = () => push(...[...keys].reduce<[number, number]>(([x, z], k) => [x + WAYS[k][0], z + WAYS[k][1]], [0, 0]));
 
 addEventListener('keydown', (e) => {
   if (pad.hidden || (e.target as HTMLElement).closest('input')) return;
-  if (WAYS[e.code]) {
+  if (WAYS[e.code] && (wasdRuns || !WASD_HITS[e.code])) {
     e.preventDefault();
     keys.add(e.code);
     return steerByKeys();
   }
-  const shot = ({ Space: 'safe', KeyJ: 'safe', KeyK: 'low', KeyL: 'ring' } as Record<string, Shot>)[e.code];
+  const shot = HITS[e.code] ?? WASD_HITS[e.code];
   if (!shot || e.repeat || (e.code === 'Space' && (e.target as HTMLElement).closest('button'))) return;
   e.preventDefault();
   press(shot, touchedAt(e));
@@ -392,16 +439,21 @@ function tellPosition() {
 
 addEventListener('click', unlockAudio);
 
+const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; // as an app, before the page itself goes full screen
+// The app opens on its side. Copies installed before the app file said so learn it here.
+type Lockable = ScreenOrientation & { lock?(to: 'landscape'): Promise<void> };
+if (installed && matchMedia('(pointer: coarse)').matches) void (screen.orientation as Lockable | undefined)?.lock?.('landscape').catch(() => {});
+
 // Any tap on a phone goes full screen. iPhones only allow that from the home screen, so there this does nothing.
 addEventListener('click', async (e) => {
-  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   // Sharing and installing need the tap for themselves.
-  if (!matchMedia('(pointer: coarse)').matches || installed || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, input')) return;
+  if (!matchMedia('(pointer: coarse)').matches || installed || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, #installHelp, input')) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   } catch { /* not supported here */ }
 });
 
+const onDesk = matchMedia('(hover: hover) and (pointer: fine)').matches;
 let afterLesson: (() => void) | null = null;
 
 /** The guide: a short explanation, then four balls to try. Shown by itself before a player's first match. */
@@ -416,7 +468,7 @@ function openGuide(then: (() => void) | null) {
   show('lessonPlay', false);
   lesson = new Lesson(view, (step, text, shot) => {
     $('lessonStep').textContent = step;
-    $('lessonText').textContent = text;
+    $('lessonText').textContent = onDesk ? text.replace('Drag the stick', wasdRuns ? 'Run with W A S D' : 'Run with the arrow keys').replace('Hold the stick', 'Hold a direction') : text;
     for (const b of actions) b.classList.toggle('wanted', b.dataset.shot === shot);
     if (!step) {
       show('actions', false);
@@ -458,7 +510,7 @@ for (const [part, name] of PARTS) {
       myLook = { ...myLook, [part]: (myLook[part] + by + all) % all };
       localStorage.setItem(LOOK, JSON.stringify(myLook));
       label();
-      view.dress(myLook, TRAINER);
+      view.dress(0, [myLook, TRAINER]);
     };
     return b;
   };
@@ -466,10 +518,10 @@ for (const [part, name] of PARTS) {
   row.append(step(-1, '‹', 'Previous'), value, step(1, '›', 'Next'));
   $('player').append(row);
 }
-view.dress(myLook, TRAINER);
+view.dress(0, [myLook, TRAINER]);
 $('playerOpen').onclick = () => openScreen('player');
 function startMatch(alone: boolean) {
-  void enter(client.create('pok', { practice: alone, time: chosenTime(), place: chosenPlace(), look: myLook }), 'Could not reach the game server. Check your connection and try again.');
+  void enter(client.create('pok', { practice: alone, teams: chosen('players') === '4', time: chosenTime(), place: chosenPlace(), look: myLook }), 'Could not reach the game server. Check your connection and try again.');
 }
 function openSetup(alone: boolean) {
   practice = alone;
@@ -486,7 +538,7 @@ $('setup').onsubmit = (e) => {
   e.preventDefault();
   guided(() => startMatch(practice));
 };
-const joinMatch = (code: string) => enter(client.joinById(code, { look: myLook }), 'No open match with that code. Check it with your rival.');
+const joinMatch = (code: string) => enter(client.joinById(code, { look: myLook }), 'No open match with that code. Check it with your friend.');
 $('join').onsubmit = (e) => {
   e.preventDefault();
   const code = $<HTMLInputElement>('code').value.toUpperCase();
@@ -525,6 +577,7 @@ addEventListener('popstate', () => {
   }
 });
 $('quit').onclick = leave;
+$('begin').onclick = () => room?.send('begin');
 $('rematch').onclick = () => room?.send('rematch');
 $('sound').onclick = () => {
   const on = $('sound').getAttribute('aria-pressed') !== 'true';
@@ -543,7 +596,7 @@ $('share').onclick = async () => {
     if (navigator.share) await navigator.share({ title: 'Pok ta Pok', text: `Play me at Pok ta Pok. Room code ${room!.roomId}`, url });
     else {
       await navigator.clipboard.writeText(url);
-      $('shareNote').textContent = 'Link copied. The match starts when they join.';
+      $('shareNote').textContent = 'Link copied. Send it to your friends.';
     }
   } catch (e) {
     // Sharing needs https on phones; closing the share sheet is not a failure.
@@ -562,9 +615,15 @@ addEventListener('beforeinstallprompt', (e) => {
   show('install', true);
 });
 addEventListener('appinstalled', () => show('install', false));
-if ((navigator as Navigator & { standalone?: boolean }).standalone === false) show('install', true); // only iPhones and iPads have this
+// Samsung's browser no longer says when a page can be installed, but its own menu can do it.
+const samsung = /SamsungBrowser/.test(navigator.userAgent);
+if (!installed && (samsung || (navigator as Navigator & { standalone?: boolean }).standalone === false)) show('install', true); // only iPhones and iPads have "standalone"
+$('installHelp').classList.toggle('samsung', samsung);
 $('install').onclick = async () => {
-  if (!installPrompt) return $<HTMLDialogElement>('installHelp').showModal();
+  if (!installPrompt) {
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's menu
+    return $<HTMLDialogElement>('installHelp').showModal();
+  }
   await installPrompt.prompt();
   installPrompt = undefined; // a prompt works once
   show('install', false);
@@ -607,7 +666,7 @@ if (new URLSearchParams(location.search).has('stats')) showStats();
 function showThumb() {
   const hand = $('hand'), wanted = actions.find((b) => b.classList.contains('wanted'));
   const run = view.far > REACH, target = run ? base : wanted;
-  const visible = !!lesson && due !== null && !!target && !(run && thumb !== null);
+  const visible = !!lesson && due !== null && !!target && !(run && (thumb !== null || onDesk));
   show('hand', visible);
   if (!visible) return;
   hand.className = run ? 'drag' : 'tap';
@@ -625,8 +684,9 @@ function frame() {
   tellPosition();
   const state = latest?.state;
   const f = state?.phase === 'rally' ? state.flight : null;
-  const mine = f && receiver(f) === latest!.you && now >= seenAt(f) && swungAt !== f.start;
-  due = lesson ? lesson.due(now) : mine ? f.start + f.dur - now : null;
+  const ours = !!f && receiver(f) === sideOf(latest!.you) && now >= seenAt(f) && swungAt !== f.start;
+  partners = ours && f.to !== latest!.you && view.far > REACH;
+  due = lesson ? lesson.due(now) : ours && !partners ? f.start + f.dur - now : null;
   useEarly();
   cueButtons();
   showThumb();
