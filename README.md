@@ -18,7 +18,7 @@ Open the address it prints. Phones on the same Wi-Fi can use the second address.
 - `npm test`: rules and match tests
 - `npm run dev`: live-reloading client; run `npm start` alongside it
 
-Controls: a stick on the left runs, three buttons on the right hit, and holding the stick while hitting aims. Keyboard: arrows run, S or Space (Return), A (Low shot), D (Ring); the Keys button at the top switches to WASD running with J, K, L hitting. Ring opens after 3 returns (`RING_CHARGE`) and a try uses them up. A missed Ring shot bounces off the rim back to the player who tried it, who must hit the rebound. The server limits running speed and decides whether a player was close enough. Timing, reach and speed are at the top of `shared/rules.ts`.
+Controls: a stick on the left runs, three buttons on the right hit, and holding the stick while hitting aims. Keyboard: arrows run, S or Space (Return), A (Low shot), D (Ring); the Keys button at the top switches to WASD running with J, K, L hitting. Ring opens after 3 returns (`RING_CHARGE`) and a try uses them up. A missed Ring shot bounces off the rim back to the player who tried it, who must hit the rebound. A Ring shot that goes through wins the match and fills the winner's score to 7. The server limits running speed and decides whether a player was close enough. Timing, reach and speed are at the top of `shared/rules.ts`.
 
 The scoring and button controls are a simplification, not official rules. The scenery is modelled on El Castillo at Xunantunich and on a photo that looks like the top of Caana at Caracol; Altun Ha is built from descriptions of the temple; the ring walls and pillars are imagined.
 

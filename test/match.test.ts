@@ -87,9 +87,11 @@ test('the ring wins at once; a miss bounces back to the player who tried', () =>
   const a = rally();
   assert.equal(a.m.swing(a.to, a.due, 'ring', a.due), false, 'it must be earned first');
   a.m.state.charge[a.to] = RING_CHARGE;
+  a.m.state.score = [2, 2];
   a.m.swing(a.to, a.due - 50, 'ring', a.due + 50);
   assert.equal(a.m.state.phase, 'over');
   assert.equal(a.m.state.winner, a.to);
+  assert.deepEqual([a.m.state.score[a.to], a.m.state.score[other(a.to)]], [WIN_SCORE, 2], 'the ring fills the score');
 
   const b = rally();
   b.m.state.charge[b.to] = RING_CHARGE;

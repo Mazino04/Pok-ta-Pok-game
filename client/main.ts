@@ -1,10 +1,11 @@
 import { Client, type Room } from '@colyseus/sdk';
-import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
+import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Player, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
 import { conchSound, music, pointSound, prepareSound, setSound, soundOn, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
 import { IDLE, Lesson } from './lesson.ts';
 import { scan } from './scan.ts';
 import { View } from './scene.ts';
+import { keepSteady, squeezed } from './steady.ts';
 
 /** What the server tells this player. Lists have one entry for each seat. */
 interface Update { you: Seat; state: State; seats: ('open' | 'player' | 'trainer')[]; host: boolean; practice: boolean; time: Time; place: Place; looks: Look[]; pos: Spot[] }
@@ -22,6 +23,7 @@ let clockOffset = 0;
 let lastErr = 0; // how late the last press was, negative when early
 let swungAt = 0; // start time of the flight already swung at
 let resultTimer = 0;
+let fillTimer = 0; // counts the score up after a ring win
 let rimTimer = 0; // tells of a missed ring shot when the ball strikes the rim
 let held = 0; // timer for a hit the ball has not reached yet
 let told: Spot = HOME, toldAt = 0; // the last position sent
@@ -80,6 +82,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); })
 
 function showMenu(message = '', name: Screen = 'home') {
   clearTimeout(resultTimer);
+  clearTimeout(fillTimer);
   clearTimeout(held);
   clearTimeout(rimTimer);
   sessionStorage.removeItem(TOKEN);
@@ -207,6 +210,26 @@ function praise(text: string) {
   grade.classList.add('show');
 }
 
+function showScore(mine: number, theirs: number) {
+  for (const [who, n] of [['my', mine], ['their', theirs]] as const) {
+    $(who + 'Score').textContent = String(n);
+    $(who + 'Glyph').innerHTML = mayaNumber(n);
+  }
+}
+
+/** The ring gives every point still missing: once the ball is through, the winner's score counts up to it. */
+function fillScore(from: State['score'], to: State['score'], winner: Player, side: Player, wait: number) {
+  const now: State['score'] = [...to], number = $(winner === side ? 'myScore' : 'theirScore');
+  now[winner] = from[winner];
+  const step = () => {
+    now[winner]++;
+    showScore(now[side], now[other(side)]);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) number.animate([{ transform: 'scale(1.6)', color: '#ffc648' }, {}], { duration: 220, easing: 'ease-out' });
+    if (now[winner] < to[winner]) fillTimer = window.setTimeout(step, 190);
+  };
+  fillTimer = window.setTimeout(step, wait);
+}
+
 function apply(u: Update) {
   clearTimeout(rimTimer);
   const before = latest;
@@ -231,10 +254,11 @@ function apply(u: Update) {
     void invite(room!.roomId);
     showTeams(u);
   }
-  $('myScore').textContent = String(state.score[side]);
-  $('theirScore').textContent = String(state.score[other(side)]);
-  $('myGlyph').innerHTML = mayaNumber(state.score[side]);
-  $('theirGlyph').innerHTML = mayaNumber(state.score[other(side)]);
+  const ringWin = state.phase === 'over' && state.event.type === 'ring' && before; // after that its score is counting up
+  if (!ringWin) {
+    clearTimeout(fillTimer);
+    showScore(state.score[side], state.score[other(side)]);
+  }
   $('myName').textContent = teams ? 'Us' : 'You';
   $('theirName').textContent = teams ? 'Them' : u.practice ? 'Trainer' : 'Rival';
   $('status').textContent = statusText(u);
@@ -247,6 +271,7 @@ function apply(u: Update) {
   else if (!missed && event.grade && state.flight?.by === you && event.type !== 'fault' && state.flight?.start !== before?.state.flight?.start) praise({ perfect: 'Perfect!', good: 'Good', ok: 'Just made it' }[event.grade]);
   if (before && before.state.phase !== state.phase && (state.phase === 'over' || (state.phase === 'point' && event.type !== 'start'))) {
     const through = event.type === 'ring' && state.flight ? Math.max(0, seenAt(state.flight) + state.flight.dur - serverNow()) / 1000 : 0; // nobody cheers before the ball is through
+    if (ringWin) fillScore(before.state.score, state.score, state.winner!, side, through * 1000 + 300);
     pointSound(state.phase === 'over' ? state.winner === side : event.by !== side, state.phase === 'over', through);
   }
   if (event.type === 'start' && state.phase === 'point' && before?.state.phase !== 'point') conchSound();
@@ -285,7 +310,7 @@ function showResult(u: Update) {
   const { you, state } = u, side = sideOf(you), won = state.winner === side, teams = isTeams(u), opponentHere = !u.seats.includes('open');
   $('resultTitle').textContent = teams ? (won ? 'Your team wins!' : 'They win') : won ? 'You win!' : 'Rival wins';
   const score = `${state.score[side]} to ${state.score[other(side)]}`;
-  let text = state.event.type === 'ring' ? `A shot through the ring ended it at ${score}.`
+  let text = state.event.type === 'ring' ? `The ring gives every point: ${score}.`
     : state.event.type === 'forfeit' ? `Your rival left at ${score}.` : `Final score ${score}.`;
   if (teams) {
     const ready = state.rematch.filter(Boolean).length;
@@ -488,8 +513,9 @@ if (installed && matchMedia('(pointer: coarse)').matches) void (screen.orientati
 // A match on a phone fills the screen. The menu does not, so that the browser's own menu, with its way to install, stays in reach. iPhones only allow that from the home screen, so there this does nothing.
 // Someone who leaves full screen stays out until the next match.
 let leftFull = false;
+if (installed) keepSteady();
 // Samsung's installed app keeps the strip beside the camera out of the page until the page itself asks for full screen, which takes a tap.
-const cutOff = () => installed && (/SamsungBrowser/.test(navigator.userAgent) || Math.max(screen.width - innerWidth, screen.height - innerHeight) > 10);
+const cutOff = () => installed && !squeezed() && (/SamsungBrowser/.test(navigator.userAgent) || Math.max(screen.width - innerWidth, screen.height - innerHeight) > 10);
 addEventListener('fullscreenchange', () => { leftFull = !document.fullscreenElement; });
 addEventListener('click', async (e) => {
   // Sharing and installing need the tap for themselves.

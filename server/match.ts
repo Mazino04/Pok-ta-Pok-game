@@ -86,6 +86,7 @@ export class Match {
       s.charge[p] = shot === 'ring' ? 0 : Math.min(RING_CHARGE, s.charge[p] + 1);
       if (out.type === 'ring') {
         s.flight = this.#flight(seat, 'ring', ball, contact, out.dur);
+        s.score[p] = WIN_SCORE; // the ring is worth every point still missing
         this.#finish(p, { type: 'ring', by: p, grade: out.grade });
       } else {
         s.flight = this.#flight(seat, out.shot, ball, contact, out.dur, out.shot === 'clang' ? undefined : aim);
