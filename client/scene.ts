@@ -28,7 +28,7 @@ export class View {
   #world: ReturnType<typeof buildWorld>;
   #me = new Athlete(BASE_Z);
   #them = new Athlete(-BASE_Z);
-  /** Everyone on court by seat. The partner and second rival are made when a 2v2 first needs them. */
+  /** Everyone on court by seat. The partner and second rival are made while the menu loads. */
   #cast: Athlete[] = [this.#me, this.#them];
   #more: [partner: Athlete, rival: Athlete] | null = null;
   /** Marks the local player's feet when a partner stands beside them. */
@@ -184,14 +184,25 @@ export class View {
   }
 
   /** Puts the right people on court: `you` is the local player's seat, with one look for each seat. */
+  /** Makes the partner and second rival and draws them once out of sight, so that a 2v2 starts without a pause. Call the result when a few pictures have been drawn. */
+  warm() {
+    this.#addPair().forEach((a) => a.group.position.setX(60));
+    return () => this.#more!.forEach((a) => { a.group.visible = this.#cast.length === 4; });
+  }
+
+  #addPair() {
+    if (!this.#more) {
+      this.#more = [new Athlete(BASE_Z, 3), new Athlete(-BASE_Z, 5)];
+      this.#scene.add(...this.#more.map((a) => a.group));
+    }
+    return this.#more;
+  }
+
   dress(you: Seat, looks: Look[]) {
     this.#you = sideOf(you);
     this.#seat = you;
     const four = looks.length === 4;
-    if (four && !this.#more) {
-      this.#more = [new Athlete(BASE_Z, 3), new Athlete(-BASE_Z, 5)];
-      this.#scene.add(...this.#more.map((a) => a.group));
-    }
+    if (four) this.#addPair();
     const mates = [this.#me, this.#more?.[0]], rivals = [this.#them, this.#more?.[1]];
     this.#cast = looks.map((_, seat) => (seat === you ? mates : sideOf(seat) === this.#you ? mates.slice(1) : rivals.slice(seat >> 1))[0]!);
     this.#more?.forEach((a) => { a.group.visible = four; });

@@ -9,6 +9,10 @@ type Loop = 'menu' | 'match' | 'hype';
 const LOUD: Record<Loop, number> = { menu: 0.5, match: 0.42, hype: 0.5 };
 const volume: Partial<Record<Loop, GainNode>> = {};
 
+let mixed: Promise<AudioBuffer[]> | undefined;
+/** Mixes the music. Called while the menu loads, because the first tap must not wait for it. */
+export const mixMusic = () => (mixed ??= (async () => [await record(menuTune), await record(matchTune), await record(hypeTune)])());
+
 /** Browsers only allow sound after a tap, so call this from an input handler. */
 export function unlockAudio() {
   if (!ctx) {
@@ -18,7 +22,7 @@ export function unlockAudio() {
     // Evens out loud moments, so that music, crowd and hits together never crackle on a small speaker.
     master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
     hiss = noise(ctx);
-    void Promise.all([record(menuTune), record(matchTune), record(hypeTune)]).then((loops) => {
+    void mixMusic().then((loops) => {
       const start = ctx!.currentTime + 0.1; // together, so that the hype fits the drums under it
       (['menu', 'match', 'hype'] as const).forEach((name, i) => {
         const play = ctx!.createBufferSource(), gain = volume[name] = ctx!.createGain();
@@ -55,7 +59,9 @@ const heard: Partial<Record<Loop, number>> = {};
 
 // --- Instruments, for the live sounds and the music alike ---
 
-interface Desk { ctx: BaseAudioContext; out: AudioNode; hiss: AudioBuffer }
+/** Only notes from `from` up to `to` seconds are added, when given. */
+interface Desk { ctx: BaseAudioContext; out: AudioNode; hiss: AudioBuffer; from?: number; to?: number }
+const skips = ({ from = 0, to = Infinity }: Desk, at: number) => at < from || at >= to;
 
 function noise(c: BaseAudioContext) {
   const b = c.createBuffer(1, c.sampleRate, c.sampleRate), data = b.getChannelData(0);
@@ -64,6 +70,7 @@ function noise(c: BaseAudioContext) {
 }
 
 function tone(d: Desk, type: OscillatorType, from: number, to: number, length: number, loud: number, at: number, attack = 0.002) {
+  if (skips(d, at)) return;
   const osc = d.ctx.createOscillator(), gain = d.ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(from, at);
@@ -79,6 +86,7 @@ function tone(d: Desk, type: OscillatorType, from: number, to: number, length: n
 
 /** Air through a filter: rattles, claps, breath and crowds. */
 function air(d: Desk, type: BiquadFilterType, pitch: number, narrow: number, length: number, loud: number, at: number, attack = 0.002) {
+  if (skips(d, at)) return;
   const play = d.ctx.createBufferSource(), filter = d.ctx.createBiquadFilter(), gain = d.ctx.createGain();
   play.buffer = d.hiss;
   play.loop = true;
@@ -102,7 +110,8 @@ const clap = (d: Desk, at: number, loud = 1) => { for (const late of [0, 0.012, 
 const marimba = (d: Desk, at: number, f: number, loud = 1) => { tone(d, 'sine', f, f, 0.5, 0.2 * loud, at); tone(d, 'sine', f * 4, f * 4, 0.09, 0.06 * loud, at); };
 const bass = (d: Desk, at: number, f: number, length: number) => { tone(d, 'triangle', f, f, length, 0.34, at, 0.01); tone(d, 'sine', f * 2, f * 2, length * 0.7, 0.1, at, 0.01); };
 function flute(d: Desk, at: number, f: number, length: number, loud = 1) {
-  const osc = tone(d, 'sine', f, f, length + 0.12, 0.17 * loud, at, 0.045), sway = d.ctx.createOscillator(), depth = d.ctx.createGain();
+  if (skips(d, at)) return;
+  const osc = tone(d, 'sine', f, f, length + 0.12, 0.17 * loud, at, 0.045)!, sway = d.ctx.createOscillator(), depth = d.ctx.createGain();
   tone(d, 'triangle', f * 2, f * 2, length, 0.03 * loud, at, 0.05);
   air(d, 'bandpass', f * 2, 6, length, 0.05 * loud, at, 0.03);
   sway.frequency.value = 5.4;
@@ -123,8 +132,12 @@ type Tune = (d: Desk, at: (step: number) => number) => void;
 /** Plays a tune into a loop faster than life, with the last notes ringing on into the start. */
 async function record(tune: Tune) {
   const off = new OfflineAudioContext(1, Math.ceil((LENGTH + TAIL + 0.01) * RATE), RATE);
-  tune({ ctx: off, out: off.destination, hiss: noise(off) }, (step) => step * STEP + 0.005);
-  const all = (await off.startRendering()).getChannelData(0), size = Math.round(LENGTH * RATE), loop = ctx!.createBuffer(1, size, RATE), data = loop.getChannelData(0);
+  const hiss = noise(off), bar = STEP * 16;
+  for (let from = 0; from < LENGTH; from += bar) { // a bar at a time, so that the picture keeps moving
+    tune({ ctx: off, out: off.destination, hiss, from, to: from + bar }, (step) => step * STEP + 0.005);
+    await new Promise((next) => setTimeout(next, 20));
+  }
+  const all = (await off.startRendering()).getChannelData(0), size = Math.round(LENGTH * RATE), loop = new AudioBuffer({ length: size, sampleRate: RATE }), data = loop.getChannelData(0);
   data.set(all.subarray(0, size));
   for (let i = size; i < all.length; i++) data[i - size] += all[i];
   return loop;

@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
-import { music, pointSound, setSound, soundOn, unlockAudio } from './audio.ts';
+import { mixMusic, music, pointSound, setSound, soundOn, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
 import { IDLE, Lesson } from './lesson.ts';
 import { scan } from './scan.ts';
@@ -398,6 +398,8 @@ function push(x: number, z: number) {
   stick = { x: x * use, z: z * use };
   view.steer(stick);
   const show = Math.min(1, 1 / (far || 1)) * 2.4;
+  pad.classList.toggle('running', use > 0);
+  pad.style.setProperty('--turn', `${Math.atan2(x, z)}rad`);
   $('knob').style.translate = `${x * show}rem ${-z * show}rem`;
 }
 
@@ -714,4 +716,13 @@ function frame() {
   const on = state?.phase === 'rally' || state?.phase === 'point';
   music(on ? 'match' : 'menu', Math.min(1, 0.25 + (state?.rally ?? 0) / 8));
 }
-void view.ready.then(() => requestAnimationFrame(frame));
+void view.ready.then(async () => {
+  requestAnimationFrame(frame);
+  // The browser is slow the first time it draws something, so it draws the match's controls now, all but invisible, and not as the match starts.
+  document.body.classList.add('warming');
+  const warmed = view.warm();
+  for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame); // counted in pictures: a slow phone needs longer
+  document.body.classList.remove('warming');
+  warmed();
+  await mixMusic();
+}).catch(() => {}); // without music the game still plays
