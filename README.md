@@ -12,7 +12,7 @@ Open the address it prints. Phones on the same Wi-Fi can use the second address.
 
 - `shared/rules.ts`: timing windows, shot speeds, points to win, ball paths
 - `server/`: the match engine and room codes (Colyseus). The server decides every result.
-- `client/`: the 3D scene, players, sound and controls (Three.js). `body.ts` builds the skin and clothes; `athlete.ts` moves them. Day, evening and night are set at the end of `world.ts`; the host picks one when creating the match; the flag is `public/flag.png`. The temple (`public/castillo.webp`) and wall stone (`public/stone.webp`) are cut from a photo of El Castillo. The second place, Caana at Caracol, is in `plaza.ts`; its jungle and mound (`public/caracol.webp`) are cut from `art/photos/caracol.webp`. The host picks the place too; the names are `PLACES` in `shared/rules.ts`.
+- `client/`: the 3D scene, players, sound and controls (Three.js). The music is `public/music.mp3`, which `audio.ts` repeats without a cut; `voices.ts` makes the crowd and the players' voices. `body.ts` builds the skin and clothes; `athlete.ts` moves them, and `dance.ts` is the winners' dance on the beat of the music (change `BEAT` and `FIRST` in `audio.ts` if you change the song). Day, evening and night are set at the end of `world.ts`; the host picks one when creating the match; the flag is `public/flag.png`. The temple (`public/castillo.webp`) and wall stone (`public/stone.webp`) are cut from a photo of El Castillo. The second place, Caana at Caracol, is in `plaza.ts`; its jungle and mound (`public/caracol.webp`) are cut from `art/photos/caracol.webp`. The third place, the Temple of the Masonry Altars at Altun Ha with its stone floor, is built in `altunha.ts`. The host picks the place too; the names are `PLACES` in `shared/rules.ts`.
 - The game can be installed as a full-screen app from an `https` address (on iPhone: Share, then Add to Home Screen; Samsung's browser gets no install button, use Chrome there). The installed app opens on its side on Android.
 - Add `?stats` to the address to see frames per second, quality and lag
 - `npm test`: rules and match tests
@@ -20,7 +20,7 @@ Open the address it prints. Phones on the same Wi-Fi can use the second address.
 
 Controls: a stick on the left runs, three buttons on the right hit, and holding the stick while hitting aims. Keyboard: arrows run, S or Space (Return), A (Low shot), D (Ring); the Keys button at the top switches to WASD running with J, K, L hitting. Ring opens after 3 returns (`RING_CHARGE`) and a try uses them up. A missed Ring shot bounces off the rim back to the player who tried it, who must hit the rebound. The server limits running speed and decides whether a player was close enough. Timing, reach and speed are at the top of `shared/rules.ts`.
 
-The scoring and button controls are a simplification, not official rules. The scenery is modelled on El Castillo at Xunantunich and on a photo that looks like the top of Caana at Caracol; the ring walls and pillars are imagined.
+The scoring and button controls are a simplification, not official rules. The scenery is modelled on El Castillo at Xunantunich and on a photo that looks like the top of Caana at Caracol; Altun Ha is built from descriptions of the temple; the ring walls and pillars are imagined.
 
 ## Inviting friends
 

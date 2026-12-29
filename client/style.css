@@ -71,8 +71,8 @@ fieldset small { font-size: .78rem; font-weight: 500; color: var(--soft); }
 [value=evening] + span i { background: radial-gradient(circle at 30% 62%, #ffe0a0 0 .55rem, transparent .6rem), linear-gradient(#5a4a86, #e58a5b 70%, #55602f 71%); }
 [value=night] + span i { background: radial-gradient(circle at 70% 30%, #f2f0df 0 .45rem, transparent .5rem), linear-gradient(#0c1734, #2d4470 70%, #22351f 71%); }
 [value=castillo] + span i { background: url(/castillo.webp) 50% 88% / 190%, #9cc3e2; }
+[value=altunha] + span i { background: url(/altunha.webp) 50% 50% / cover, #9cc3e2; }
 [value=caracol] + span i { background: url(/caracol.webp) 42% 70% / 260%, #9cc3e2; }
-.places { grid-template-columns: 1fr 1fr; }
 /* Two halves of one switch. */
 .players { grid-template-columns: 1fr 1fr; gap: .25rem; }
 .players legend { display: none; }
@@ -114,7 +114,9 @@ fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-of
 
 #result { grid-template-columns: 1fr 1fr; width: min(23rem, calc(100% - 2 * var(--side))); text-align: center; }
 #result h2, #result p { grid-column: 1 / -1; }
-#result h2 { font-size: 2.2rem; color: var(--gold); }
+#result h2 { display: grid; place-items: center; min-height: 3.3rem; font-size: clamp(1.6rem, 7vw, 2rem); padding-inline: 2.6rem; color: var(--gold); }
+/* On the left, so that the dancing winners are in full view. */
+@media (orientation: landscape) { #result { left: var(--side); translate: 0 -50%; width: min(22rem, 44%); } #result h2 { font-size: 1.6rem; } #result button { padding-inline: .5rem; white-space: nowrap; } }
 
 dialog { margin: auto; width: min(26rem, calc(100% - 2rem)); }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
@@ -149,22 +151,22 @@ body:has(#result:not([hidden])) #status { display: none; }
 .running #stick::after { opacity: 1; }
 #knob { width: 3.4rem; height: 3.4rem; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(closest-side, rgb(255 255 255 / .95) 34%, rgb(255 255 255 / .55) 37%, rgb(255 255 255 / .3)); }
 .running #knob { border-color: var(--gold); }
-#actions svg { width: 2.1rem; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+#actions svg { width: 1.8rem; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; line-height: 1; }
 #keys { display: none; }
 #actions { position: fixed; right: 0; bottom: 0; width: 54%; height: 78%; touch-action: none; --right: max(1.25rem, var(--safe-right)); --bottom: max(1.1rem, var(--safe-bottom)); }
-#actions [data-shot=safe] { right: var(--right); bottom: var(--bottom); width: 7.2rem; height: 7.2rem; font-size: 1rem; --hue: 25 150 108; background: rgb(var(--hue) / .55); }
-#actions [data-shot=safe] svg { width: 3rem; }
-#actions [data-shot=low] { right: calc(var(--right) + 7.9rem); bottom: var(--bottom); width: 5.6rem; height: 5.6rem; font-size: .82rem; --hue: 205 82 40; }
+#actions [data-shot=safe] { right: var(--right); bottom: var(--bottom); width: 6.2rem; height: 6.2rem; font-size: .92rem; --hue: 25 150 108; background: rgb(var(--hue) / .55); }
+#actions [data-shot=safe] svg { width: 2.5rem; }
+#actions [data-shot=low] { right: calc(var(--right) + 6.9rem); bottom: var(--bottom); width: 4.9rem; height: 4.9rem; font-size: .76rem; --hue: 205 82 40; }
 #actions [data-shot=low] svg { color: #ffa183; }
-#actions [data-shot=ring] { right: calc(var(--right) + .8rem); bottom: calc(var(--bottom) + 7.8rem); width: 5.6rem; height: 5.6rem; font-size: .85rem; --hue: 190 130 14; }
+#actions [data-shot=ring] { right: calc(var(--right) + .65rem); bottom: calc(var(--bottom) + 7rem); width: 4.9rem; height: 4.9rem; font-size: .8rem; --hue: 190 130 14; }
 #actions [data-shot=ring] svg { color: var(--gold); }
-#actions small { font-size: .7rem; font-weight: 600; }
+#actions small { font-size: .68rem; font-weight: 600; }
 #actions button::after { content: ""; position: absolute; inset: -3px; border: 5px solid #ffd23d; border-radius: 50%; scale: var(--close, 1); opacity: 0; pointer-events: none; }
 #actions.closing button::after { opacity: .95; }
 #actions.guided button:not(.wanted) { opacity: .28; }
 #actions.guided button:not(.wanted)::after { opacity: 0; }
-#prompt { position: fixed; right: calc(var(--right) + 7.6rem); bottom: calc(var(--bottom) + 6.3rem); padding: .3rem .9rem; border-radius: 2rem; background: rgb(12 22 18 / .85); font-size: 1.15rem; font-weight: 800; pointer-events: none; }
+#prompt { position: fixed; right: calc(var(--right) + 6.8rem); bottom: calc(var(--bottom) + 5.6rem); padding: .3rem .9rem; border-radius: 2rem; background: rgb(12 22 18 / .85); font-size: 1.15rem; font-weight: 800; pointer-events: none; }
 #prompt:empty { display: none; }
 #actions #prompt.now { background: #ffd23d; color: var(--ink); font-size: 1.4rem; }
 #actions .idle { opacity: .8; }
@@ -197,7 +199,12 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
 #stats { position: fixed; left: .75rem; top: calc(var(--top) + 9rem); padding: .3rem .6rem; border-radius: .4rem; background: rgb(0 0 0 / .7); font-size: .8rem; white-space: pre; pointer-events: none; }
 #menu:not([hidden]) ~ #stats { display: none; }
 .corner { position: fixed; z-index: 1; top: calc(var(--top) + 3.6rem); right: var(--safe-right); left: var(--safe-left); display: flex; justify-content: space-between; flex-direction: row-reverse; pointer-events: none; }
-#sound { width: 2.9rem; padding: 0; display: grid; place-items: center; }
+#sound { width: 2.9rem; padding: 0; display: grid; place-items: center; flex: none; }
+#menu header #sound { margin-left: auto; }
+#menu header #install:not([hidden]) + #sound { margin-left: 0; }
+.panel > #sound { position: absolute; top: .9rem; right: .9rem; }
+#lobby > h2 { min-height: 2.9rem; display: flex; align-items: center; padding-right: 3.4rem; }
+#lobby #leave { flex: none; order: -1; padding-inline: 1.1rem; }
 #sound svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #sound[aria-pressed=true] .off, #sound[aria-pressed=false] .on { display: none; }
 .corner span { display: flex; flex-direction: row-reverse; gap: .5rem; }
@@ -215,14 +222,12 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
 @media (max-height: 520px) and (orientation: landscape) {
   #menu { width: min(43rem, calc(100% - 2 * var(--side))); }
   #menu nav { grid-template-columns: 1.35fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  /* The sound button is in that corner. */
-  #install { margin-right: 2.6rem; }
   #menu nav button { min-height: 5.5rem; }
   #menu nav .primary { grid-column: 1; grid-row: 1 / 3; flex-direction: column; align-items: flex-start; justify-content: space-between; font-size: 1.35rem; padding: 1.1rem; }
   #menu nav .primary svg { width: 2.4rem; }
   /* The button to go on sits beside the title, always in view. */
-  #menu #setup:not([hidden]) { grid-template-columns: 2fr 3fr; }
-  #setup > header { grid-column: 1 / -1; grid-row: 1; }
+  #menu #setup:not([hidden]) { grid-template-columns: 1fr 1fr; }
+  #setup > header { grid-column: 1 / -1; grid-row: 1; padding-right: 10.7rem; } /* room for the button to go on */
   #setup > #start { grid-column: 2; grid-row: 1; justify-self: end; min-width: 10rem; }
   #setup .players { grid-column: 1 / -1; }
   #setup .players span { padding: .4rem; }
@@ -232,13 +237,12 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
   #join > header { grid-column: 2; }
   #camera { grid-column: 1; grid-row: 1 / 6; width: min(18rem, 66vh, 40vw); }
   #scanNote, #join label { text-align: left; }
-  /* Four places need the room: the heading and the code share a line, and the QR code speaks for itself. */
+  /* Four places need the room: the QR code speaks for itself, and the code to type takes the place of the heading. */
   #lobby.four { grid-template-columns: auto auto minmax(0, 1fr); width: min(43rem, calc(100% - 2 * var(--side))); }
   #lobby.four > * { grid-column: 2 / -1; }
   #lobby.four > #qr { grid-column: 1; grid-row: 1 / 6; }
-  #lobby.four > h2 { grid-column: 2; }
-  #lobby.four > h2 + p { display: none; }
-  #lobby.four > h2 + p + p { grid-column: 3; grid-row: 1; text-align: right; padding-right: 2.6rem; }
+  #lobby.four > h2, #lobby.four > h2 + p { display: none; }
+  #lobby.four > h2 + p + p { grid-row: 1; min-height: 2.9rem; line-height: 2.9rem; }
 }
 @media (orientation: landscape) {
   #menu:has(#player:not([hidden])) { left: var(--safe-left); translate: 0 -50%; width: min(24rem, 50%); }
@@ -253,9 +257,9 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
   #setup fieldset i { height: 2.2rem; }
   .panel { gap: .35rem .8rem; }
   #actions { --bottom: .5rem; }
-  #actions [data-shot=safe] { width: 6.4rem; height: 6.4rem; }
-  #actions [data-shot=low] { right: calc(var(--right) + 7rem); }
-  #actions [data-shot=ring] { right: calc(var(--right) + .4rem); bottom: calc(var(--bottom) + 6.8rem); width: 5rem; height: 5rem; }
+  #actions [data-shot=safe] { width: 5.6rem; height: 5.6rem; }
+  #actions [data-shot=low] { right: calc(var(--right) + 6.2rem); }
+  #actions [data-shot=ring] { right: calc(var(--right) + .4rem); bottom: calc(var(--bottom) + 6.3rem); width: 4.6rem; height: 4.6rem; }
 }
 /* Full screen, some phones draw under the front camera without saying where it is: at the top when upright, */
 /* and halfway down the left or the right edge when on its side. */
@@ -268,13 +272,20 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
   /* Low enough to leave the buttons at the top free. */
   #lobby { top: auto; bottom: max(1rem, var(--safe-bottom)); translate: -50%; max-height: calc(100% - var(--top) - 8rem); width: min(24rem, calc(100% - 2 * var(--side))); grid-template-columns: minmax(0, 1fr); text-align: center; }
   #lobby > * { grid-column: 1; }
+  #lobby > h2 { order: -1; justify-content: center; padding-left: 3.4rem; }
+  #menu .brand { flex-wrap: wrap; }
+  .brand div { flex: 1; }
+  .four .row { gap: .4rem; }
+  .four .row button { padding-inline: .5rem !important; font-size: .95rem; white-space: nowrap; }
+  #install { order: 1; width: 100%; justify-content: center; }
+  #menu header #install:not([hidden]) + #sound { margin-left: auto; }
   #qr { grid-row: auto; width: min(15rem, 62vw, 34vh); justify-self: center; }
   .four #qr { width: min(15rem, 62vw, 22vh); }
   .four #wifi { display: none; }
   #lesson { max-width: calc(100% - 1.5rem); }
   /* Both thumbs reach everything along the bottom; the low shot sits higher so it clears the stick on narrow phones. */
   #pad, #actions { height: 45%; }
-  #actions [data-shot=low] { right: calc(var(--right) + 6.9rem); bottom: calc(var(--bottom) + 5rem); }
+  #actions [data-shot=low] { right: calc(var(--right) + 6.1rem); bottom: calc(var(--bottom) + 4.4rem); }
   #prompt { left: 0; right: 0; top: calc(var(--top) + 3.8rem); bottom: auto; width: max-content; margin: auto; }
   #grade { bottom: 60%; }
   #menu:has(#player:not([hidden])) { top: auto; bottom: max(1rem, var(--safe-bottom)); translate: -50%; }

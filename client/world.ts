@@ -1,8 +1,9 @@
-// The scenery: the plaza below El Castillo at Xunantunich, in Cayo, Belize. The ring walls are imagined. A second place is in plaza.ts.
+// The scenery: the plaza below El Castillo at Xunantunich, in Cayo, Belize. The ring walls are imagined. The other places are in plaza.ts and altunha.ts.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crowd } from './crowd.ts';
 import { fuse } from './fuse.ts';
+import { altunha } from './altunha.ts';
 import { age, plaza, ruin } from './plaza.ts';
 import { RING_X, RING_Y } from '../shared/rules.ts';
 
@@ -103,7 +104,7 @@ export const rnd = () => {
 };
 export const between = (a: number, b: number) => a + rnd() * (b - a);
 
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, color = true) {
+export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, color = true) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -115,7 +116,7 @@ function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D)
   return t;
 }
 
-function speckle(c: CanvasRenderingContext2D, size: number, n: number, dark: string, light: string) {
+export function speckle(c: CanvasRenderingContext2D, size: number, n: number, dark: string, light: string) {
   for (let i = 0; i < n; i++) {
     c.fillStyle = rnd() < 0.5 ? dark : light;
     c.globalAlpha = between(0.03, 0.16);
@@ -401,7 +402,7 @@ function lawn() {
     c.fillStyle = '#8d4a35';
     for (let i = 0; i < 4; i++) { c.rotate(TAU / 4); c.beginPath(); c.moveTo(40, 0); c.lineTo(76, -20); c.lineTo(76, 20); c.fill(); }
   });
-  const markerMaterial = new THREE.MeshStandardMaterial({ map: marker, roughness: 0.9 });
+  const markerMaterial = new THREE.MeshStandardMaterial({ map: marker, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   for (const z of [-5.5, 0, 5.5]) flat(new THREE.CircleGeometry(z ? 0.55 : 0.85, 40), markerMaterial, 0.02, z);
 
   return {
@@ -425,8 +426,8 @@ function lawn() {
   };
 }
 
-/** A photo with its sky cut away, so the moving sky shows behind it. `W` and `H` are metres; `TREES` is a part of the photo that is only trees. */
-export function backdrop(file: string, W: number, H: number, TREES: [number, number]) {
+/** A photo with its sky cut away, so the moving sky shows behind it. `W` and `H` are metres; `TREES` is a part of the photo that is only trees; with `onlyTrees` nothing else is shown. */
+export function backdrop(file: string, W: number, H: number, TREES: [number, number], onlyTrees = false) {
   const map = new THREE.TextureLoader().load(file);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -438,7 +439,7 @@ export function backdrop(file: string, W: number, H: number, TREES: [number, num
   };
   // The trees carry on to both sides, overlapping behind the soft edge of the photo. Farthest first, so edges blend.
   const [a, b] = TREES, step = (b - a) * W - 2;
-  const shape = mergeGeometries([
+  const shape = mergeGeometries(onlyTrees ? [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map((i) => piece(i * (step + 2), 0, ...(i % 2 ? [b, a] : [a, b]) as [number, number])) : [
     ...[1, 0].flatMap((i) => [-1, 1].map((s) => piece(s * (W / 2 - 3 + step * (i + 0.5)), -i - 1, ...((s > 0) === (i > 0) ? [b, a] : [a, b]) as [number, number]))),
     piece(0.15, 0, 0, 1),
   ]);
@@ -707,7 +708,7 @@ function torches() {
     sprite.scale.set((0.62 + f * 0.06) * lit, (1.15 + f * 0.18) * lit, 1);
     });
   };
-  return { group, walls, update };
+  return { group, walls, front: lights[0], update };
 }
 
 /** Belize flags on poles, and spectators, some waving small flags. */
@@ -799,8 +800,8 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   scene.environmentIntensity = 0.55;
   pmrem.dispose();
   const plant = jungle(), field = lawn();
-  const places: Partial<Record<Place, THREE.Object3D>> = { castillo: new THREE.Group().add(group, temple(stone), plant(), festival([[6.3, 4.5, 0, 3, 1.7], [8.6, 0, -16, 6.5, 2.6], [12.5, 0, -31, 8.5, 3.4], [13.5, 0, -7, 6, 2.4]], onLawn), fire.walls) };
-  scene.add(heavens, field.group, places.castillo!, fire.group);
+  const places: Partial<Record<Place, THREE.Object3D>> = { castillo: new THREE.Group().add(group, temple(stone), plant(), festival([[6.3, 4.5, 0, 3, 1.7], [8.6, 0, -16, 6.5, 2.6], [12.5, 0, -31, 8.5, 3.4], [13.5, 0, -7, 6, 2.4]], onLawn)) };
+  scene.add(heavens, field.group, places.castillo!, fire.group, fire.walls);
 
   const hemisphere = new THREE.HemisphereLight('#dbe8f7', '#5f6e3a', 0.75);
   scene.add(hemisphere);
@@ -831,17 +832,20 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   };
   approach(1);
   return {
-    /** Shows a place. The second one is only built when somebody picks it, and appears once `prepare` is done with it. */
+    /** Shows a place. The others are only built when somebody picks them, and appear once `prepare` is done with them. */
     async setPlace(place: Place, prepare: (o: THREE.Object3D) => Promise<unknown>) {
       wanted = place;
       if (!places[place]) {
-        const made = places[place] = plaza(carved, { map, bumpMap }, plant, field.patch);
+        const made = places[place] = place === 'caracol' ? plaza(carved, { map, bumpMap }, plant, field.patch) : altunha(court(stone('#ddd0b2', 0.3), carved), { map, bumpMap }, plant);
         await prepare(made);
         made.visible = false;
         scene.add(made);
       }
       // Someone may have picked another in the meantime.
-      for (const name of ['castillo', 'caracol'] as const) if (places[name]) places[name].visible = name === wanted;
+      for (const [name, made] of Object.entries(places)) made.visible = name === wanted;
+      fire.walls.visible = wanted !== 'caracol';
+      fire.front.position.z = wanted === 'altunha' ? -17 : -31; // that temple stands nearer
+      field.group.getObjectByName('blades')!.visible = wanted !== 'altunha';
       field.lush(wanted === 'caracol');
     },
     setTime(time: Time, instantly: boolean) {

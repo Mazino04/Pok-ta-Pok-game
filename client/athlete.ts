@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RADIUS, RUN_SPEED, onCourt, type Look, type Shot, type Spot } from '../shared/rules.ts';
 import { ANKLE, CROWN, HIP, SHIN, SHOULDERS, THIGH, eyes, makeBones, outfit, skin } from './body.ts';
+import { danceAt, type Pose } from './dance.ts';
 import { fuse } from './fuse.ts';
 
 const CLOTHES = [ // in the order of WARDROBE.cloth
@@ -122,6 +123,9 @@ export const SWING_MS = 135;
 /** Half the width of the hips, belt included. */
 export const BODY = 0.17;
 
+/** Seconds of joy before the winners start to dance. */
+const JOY = 1.5;
+
 export type Mood = 'rest' | 'play' | 'up' | 'down' | 'win' | 'lose';
 
 /** One arm: out to the side, forward (+ is back), elbow (more bent is more negative), and turned in across the body. */
@@ -141,14 +145,10 @@ const ACTS: Record<'up' | 'down' | 'win' | 'lose', [until: number, act: Partial<
     [[1.3, { bend: -0.08, nod: -0.28, shout: 0.35, fist: 0, l: ON_HEAD, r: ON_HEAD }], [9, { bend: 0.3, nod: 0.35 }]],
     [[0.3, { bend: 0.1, nod: 0.1, fist: 0, r: [0.5, -1.2, -1, 0.3] }], [1.1, { drop: 0.07, bend: 0.5, nod: 0.3, shake: 0.2, fist: 0, r: [0.1, -0.55, -0.35, 0.2] }], [9, { bend: 0.1, nod: 0.15, l: ON_HIP }]],
   ],
+  // The first moment of joy; then they dance.
   win: [
-    // Cannot believe it, roars, sinks to the knees, hides the face, then thanks the sky.
-    [[1.3, { bend: -0.05, nod: -0.1, shout: 0.7, fist: 0, l: ON_HEAD, r: ON_HEAD }], [2.6, { drop: 0.1, bend: 0.2, nod: -0.35, fist: 1, shout: 1, pump: 1, l: TUCK, r: TUCK }],
-      [4.6, { kneel: 1, bend: -0.16, nod: -0.4, fist: 0, shout: 0.5, l: [0.75, -2.1, -0.75, 0], r: [0.75, -2.1, -0.75, 0] }], [6.6, { kneel: 1, bend: 0.62, nod: 0.35, fist: 0, l: [0.35, -1.25, -2.1, 0.45], r: [0.35, -1.25, -2.1, 0.45] }],
-      [99, { kneel: 1, bend: 0.02, nod: -0.18, fist: 0.2, r: ON_HEART, l: [0.2, -0.45, -0.5, 0.2] }]],
-    // Double fist, hand on heart to the crowd, both arms raised, then a tired, happy wave.
-    [[1.5, { drop: 0.14, bend: 0.32, nod: -0.25, fist: 1, shout: 1, pump: 1, l: TUCK, r: TUCK }], [3.1, { bend: -0.14, nod: -0.3, fist: 0.9, shout: 0.6, l: [0.55, -2.65, -0.3, 0], r: [0.55, -2.65, -0.3, 0] }],
-      [4.8, { bend: 0.16, nod: 0.2, fist: 0.1, r: ON_HEART }], [6.4, { bend: 0.85, nod: 0.1, drop: 0.12, fist: 0.1, l: ON_KNEE, r: ON_KNEE }], [99, { bend: -0.02, nod: -0.08, look: 0.3, fist: 0, shout: 0.2, r: ON_HEART, l: [0.7, -2.2, -0.75, 0] }]],
+    [[99, { bend: -0.05, nod: -0.1, shout: 0.7, fist: 0, l: ON_HEAD, r: ON_HEAD }]],
+    [[99, { drop: 0.14, bend: 0.32, nod: -0.25, fist: 1, shout: 1, pump: 1, l: TUCK, r: TUCK }]],
   ],
   lose: [
     // Hands to the head, folds over to breathe, then stands with hands on hips, shaking the head.
@@ -196,6 +196,10 @@ export class Athlete {
   mood: Mood = 'rest';
   /** Turns round to share the end of the match with the camera. */
   toCamera = false;
+  /** Where the music is, in beats. */
+  beat = 0;
+  /** The beat this player's dance began on; null when not dancing. */
+  #danceFrom: number | null = null;
   /** Milliseconds until this player strikes their serve, or null. */
   serve: number | null = null;
   /** Milliseconds until the ball reaches this player, or null. */
@@ -448,9 +452,17 @@ export class Athlete {
       this.#was = this.mood;
     }
     this.#acting += dt;
+    const dancing = this.mood === 'win' && this.#acting > JOY;
+    if (dancing) this.#danceFrom ??= Math.ceil(this.beat / 2) * 2;
+    else if (this.#danceFrom !== null) {
+      this.#danceFrom = null;
+      s.about.x %= Math.PI * 2; // or they would spin back every turn they made
+    }
+    // The body needs a moment to follow, so it starts a little before the beat. The feet do not.
+    const from = this.#danceFrom, dance = from === null || this.beat < from ? null : danceAt(this.beat - from + 0.2);
     const acts = ACTS[this.mood as 'up'], plan = acts?.[this.#turns % acts.length];
     const serving = this.serve === null || this.serve < TOSS_MS - 260 ? null : this.serve > GRAB_MS ? STOOP : this.serve > TOSS_MS + 60 ? HOLD : TOSS;
-    const act: Act | null = serving ?? (plan ? { ...CALM, ...(plan.find(([until]) => this.#acting < until) ?? plan[plan.length - 1])[1] } : null);
+    const act: Act | null = serving ?? (dance ? { ...CALM, ...dance } : plan ? { ...CALM, ...(plan.find(([until]) => this.#acting < until) ?? plan[plan.length - 1])[1] } : null);
     const playing = this.mood === 'play';
 
     // Push off, run and brake rather than slide.
@@ -492,22 +504,26 @@ export class Athlete {
     const { x: gx, z: gz } = this.#gone, turn = (gx < 0 ? -1 : 1) * back;
 
     const kneel = s.kneel.to(act?.kneel ?? 0, dt), beatOut = act ? act.pump * Math.sin(this.#acting * 15) * Math.exp(-this.#acting * 0.9) : 0;
-    s.about.to(this.toCamera ? 2.7 : 0, dt);
+    s.about.to((this.toCamera ? 2.7 : 0) + (dance?.turn ?? 0), dt);
     const mood = act ? act.drop + beatOut * 0.025 : playing ? 0.15 : 0.03;
     const drop = s.drop.to(mood + coil * 0.09 + hit * 0.03 + low * 0.3 - high * 0.1 + settle * 0.03 + lunge * 0.24 - sprint * 0.05 + (playing ? Math.sin(t * 6.3 + seed) * 0.012 * (1 - running) : 0), dt) + kneel * 0.4;
     const sway = Math.sin(t * (playing ? 2.1 : 1.1) + seed) * (1 - running) * 0.028;
     s.shiftX.to(sway + leanX * 0.13 - coil * 0.1 + meetX + lunge * gx * 0.4, dt);
     s.shiftZ.to(leanZ * 0.13 - coil * 0.05 + meetZ + lunge * gz * 0.3, dt);
+    if (dance) { // the weight goes over the standing foot, whichever way they face
+      s.shiftX.to(dance.shift * Math.cos(s.about.x), dt);
+      s.shiftZ.to(-dance.shift * Math.sin(s.about.x), dt);
+    }
     s.yaw.to(Math.atan2(across, Math.abs(ahead) * (ahead < 0 ? 0.4 : 1) + 0.3) * 0.95 * sprint * (1 - coil) * (1 - hit) + coil * 0.5 - hit * 0.75 + turn * 0.9, dt);
     const heading = s.yaw.x + s.about.x, sin = Math.sin(heading), cos = Math.cos(heading), forward = across * sin + ahead * cos;
-    s.roll.to(-(leanX * cos - leanZ * sin) * 0.2 * (1 - hit) - coil * 0.1 + hit * 0.36 + low * 0.25 + sway * 1.2 - lunge * gx * 0.34, dt);
+    s.roll.to(-(leanX * cos - leanZ * sin) * 0.2 * (1 - hit) - coil * 0.1 + hit * 0.36 + low * 0.25 + sway * 1.2 - lunge * gx * 0.34 + (dance?.roll ?? 0), dt);
     s.pitch.to((playing ? 0.12 : 0.02) + clamp(forward * 0.022 + (leanX * sin + leanZ * cos) * 0.16, -0.16, 0.3) * (1 - hit), dt);
     const breath = Math.sin(t * (act ? 4.4 : playing ? 3.4 : 1.9) + seed) * (act ? 0.028 : 0.016); // out of breath after a rally
     s.bend.to((act ? act.bend + beatOut * 0.06 : playing ? 0.32 : 0.04) - settle * sprint * (playing ? 0.18 : 0) + coil * 0.1 - hit * 0.12 - high * 0.2 + breath + lunge * 0.3, dt);
     s.twist.to(-s.yaw.x * 0.5 * (1 - back) - coil * 0.25 + hit * 0.3 + turn * 0.45, dt);
     s.tilt.to(-s.roll.x * 0.75 * (1 - lunge) - hit * 0.3 - low * 0.35 - lunge * gx * 0.3, dt);
 
-    this.#walk(dt, across, ahead, coil, hit, low, lunge);
+    this.#walk(dt, across, ahead, coil, hit, low, lunge, dance && danceAt(this.beat - from!));
     // 1 when the right foot is in front, -1 when the left is. The body sinks on each landing and rises between them.
     const beat = this.#cycle === null ? 0 : -Math.cos(this.#cycle * Math.PI * 2) * stride * (1 - hit);
     const bob = this.#cycle === null ? 0 : Math.cos((this.#cycle - 0.18) * Math.PI * 4) * 0.032 * stride;
@@ -561,7 +577,7 @@ export class Athlete {
   }
 
   /** Steps to keep balance while standing; a full running cycle (push off, heel up, reach, land) while moving. */
-  #walk(dt: number, across: number, ahead: number, coil: number, hit: number, low: number, lunge: number) {
+  #walk(dt: number, across: number, ahead: number, coil: number, hit: number, low: number, lunge: number, dance: Pose | null) {
     const { x: px, z: pz } = this.group.position, face = this.#facing, yaw = this.#s.yaw.x + this.#s.about.x, kneel = this.#s.kneel.x, sin = Math.sin(yaw), cos = Math.cos(yaw);
     const pace = Math.hypot(across, ahead), sprint = this.#s.stride.x, along = pace ? (across * sin + ahead * cos) / pace : 0;
     const stand = this.mood === 'play' ? 0.25 : 0.17;
@@ -605,6 +621,19 @@ export class Athlete {
     }
 
     this.#cycle = null;
+    if (dance) {
+      for (const f of this.#feet) {
+        if (f.side !== dance.foot || !dance.step) { f.step = 1; f.lift = f.point = 0; continue; }
+        if (f.step >= 1) lift(f, 1);
+        f.step = Math.min(0.999, dance.step);
+        const h = home(f, 0), ease = smoothstep(f.step, 0, 1);
+        f.x = lerp(f.fromX, h.x, ease);
+        f.z = lerp(f.fromZ, h.z, ease);
+        f.lift = Math.sin(f.step ** 1.3 * Math.PI) * 0.2; // up slowly, down hard
+        f.point = Math.sin(f.step * Math.PI) * 0.4;
+      }
+      return;
+    }
     const off = this.#feet.map((f) => { const h = home(f, 0.1); return Math.hypot(h.x - f.x, h.z - f.z); });
     const next = off[0] > off[1] ? 0 : 1;
     if (this.#feet[next].step >= 1 && off[next] > 0.08 && this.#feet[1 - next].step > 0.95) lift(this.#feet[next], 0.28 * (hit > 0.05 || lunge > 0.05 ? 0.55 : 1));

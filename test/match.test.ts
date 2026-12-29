@@ -165,6 +165,8 @@ test('the ball falls with real gravity, bounces once, and always leaves time to 
     }
     assert.equal(bounces, 1);
   }
+  const flights = [0, 5, 10, 99].map((n) => (resolveSwing('safe', 0, n) as { dur: number }).dur);
+  assert.ok(flights[0] > flights[1] && flights[1] > flights[2] && flights[2] === flights[3], 'a rally gets quicker, up to a limit');
   for (const shot of ['safe', 'low'] as const) assert.ok((resolveSwing(shot, 0, 99) as { dur: number }).dur >= 1600);
 });
 

@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BASE_Z, CLANG_AT, CLOSE, HIP_X, HIP_Y, OK_MS, PERFECT_MS, RADIUS, REACH, RING_X, RING_Y, apart, ballAt, hipSpot, landing, receiver, resolveSwing, seenAt, sideOf, type Flight, type Look, type Player, type Seat, type Shot, type Spot, type State } from '../shared/rules.ts';
 import { Athlete, BODY, GRAB_MS, SWING_MS, TOSS_MS, type Mood } from './athlete.ts';
-import { hitSound, stoneSound } from './audio.ts';
+import { beatNow, crowdSound, gruntSound, hitSound, stepSound, stoneSound } from './audio.ts';
 import { buildWorld } from './world.ts';
 import type { Place, Time } from '../shared/rules.ts';
 
@@ -74,6 +74,8 @@ export class View {
   #judgeFrom = performance.now() + 4000; // loading makes the first seconds slow on any device
   #slowFrom = { level: 0, typical: Infinity };
   #kick = 0;
+  #ran = 0;
+  #stood: Spot = { x: 0, z: 0 };
   #toRing = 0;
   #moods: [Mood, Mood] = ['rest', 'rest']; // by side
   #over = false;
@@ -312,6 +314,8 @@ export class View {
         else if (f.by !== this.#seat) hitter.swing(shot, this.#toView(ballAt(f, 0)));
         if (f.by === this.#seat && state.event.grade === 'perfect') this.#kick = 1;
         hitSound(state.event.grade === 'perfect' ? 1 : state.event.grade === 'good' ? 0.6 : 0.3);
+        gruntSound(f.by, sideOf(f.by) === you, shot === 'safe' ? 0.7 : 1);
+        crowdSound(f.shot, state.rally);
       }
     }
     if (!f && this.#flight && !this.#loose) {
@@ -349,6 +353,7 @@ export class View {
       this.#serve = null;
       this.#blendAt = -1e9; // the toss ends exactly where the flight begins
       hitSound(0.6);
+      gruntSound(f!.by, sideOf(f!.by) === this.#you, 0.7);
       this.#side(receiver(f!)).forEach((a) => a.hop());
       return false;
     }
@@ -410,6 +415,7 @@ export class View {
         if (late > (Math.hypot(spot.x - x, spot.z - z) > REACH ? -150 : 130)) {
           this.#missed = true;
           who.miss(spot);
+          gruntSound(f.to, mine, 0.8);
         }
       }
       // The others start their strike before the ball arrives, as people do, and may still miss it.
@@ -490,6 +496,16 @@ export class View {
     this.#cueGoal.material.color.set(colour);
   }
 
+  /** Feet in the grass, one sound for each step the local player runs. */
+  #steps() {
+    const { x, z } = this.#me.group.position;
+    this.#ran += Math.min(0.5, Math.hypot(x - this.#stood.x, z - this.#stood.z)); // a jump to another place is not a run
+    this.#stood = { x, z };
+    if (this.#ran < 0.8) return;
+    this.#ran = 0;
+    stepSound();
+  }
+
   /** `serverNow` is the server's clock as this phone estimates it. */
   render(serverNow: number) {
     const now = performance.now();
@@ -502,6 +518,7 @@ export class View {
     for (const player of this.#cast) player.serve = null;
     this.#moveBall(now, serverNow, dt);
     this.#control(serverNow);
+    this.#steps();
     this.#drawCue(serverNow);
     const ball = this.#ball.position;
     const f = this.#flight;
@@ -511,10 +528,17 @@ export class View {
     // Nobody celebrates before the ball is through the ring.
     const flying = this.#over && f && serverNow < f.start + f.dur, ended = this.#over && !flying;
     this.#cast.forEach((player, seat) => { player.mood = flying ? 'play' : this.#moods[sideOf(seat)]; });
-    this.#me.toCamera = ended;
+    const team = this.#side(this.#you), beat = beatNow();
+    for (const player of this.#cast) player.toCamera = ended && team.includes(player);
+    // Partners come together for the end, side by side.
+    if (ended && team.length > 1) {
+      this.#me.drive = null;
+      team.forEach((player, i) => player.moveTo(i ? 0.8 : -0.8, BASE_Z));
+    }
     this.#close += (Number(ended) - this.#close) * (1 - Math.exp(-dt * 1.8));
     for (const player of this.#cast) {
       player.look.copy(ball);
+      player.beat = beat;
       player.update(dt, t);
     }
     this.#apart();
@@ -547,9 +571,9 @@ export class View {
     this.#look.set(x * 0.12, tall ? 2.2 : 2.4, -2);
     if (f) this.#look.lerp(this.#toView([f.side * RING_X, RING_Y, 0]), this.#toRing * 0.45);
     // Come close at the end, with the player on the right, beside the result.
-    const beside = tall ? 0 : 1.95;
-    this.#camera.position.lerp(new THREE.Vector3(x - 0.15, 1.5, z + (tall ? 3.9 : 3.5)), this.#close);
-    this.#look.lerp(new THREE.Vector3(x - beside, tall ? 0.5 : 1, z), this.#close);
+    const duo = this.#cast.length === 4, beside = tall ? 0 : duo ? 2.3 : 1.95, at = duo ? 0 : x, away = duo ? (tall ? 6.8 : 5.2) : tall ? 4.4 : 3.5;
+    this.#camera.position.lerp(new THREE.Vector3(at - 0.15, 1.5, z + away), this.#close);
+    this.#look.lerp(new THREE.Vector3(at - beside, tall ? 0.5 : 1, z), this.#close);
     if (this.#fitting) {
       this.#camera.position.set(x + 0.4, 1.45, z + (tall ? 4.6 : 3.1));
       this.#look.set(x, tall ? 0.4 : 1.08, z);

@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
-import { mixMusic, music, pointSound, setSound, soundOn, unlockAudio } from './audio.ts';
+import { conchSound, music, pointSound, prepareSound, setSound, soundOn, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
 import { IDLE, Lesson } from './lesson.ts';
 import { scan } from './scan.ts';
@@ -246,8 +246,10 @@ function apply(u: Update) {
   }, seenAt(missed) - serverNow());
   else if (!missed && event.grade && state.flight?.by === you && event.type !== 'fault' && state.flight?.start !== before?.state.flight?.start) praise({ perfect: 'Perfect!', good: 'Good', ok: 'Just made it' }[event.grade]);
   if (before && before.state.phase !== state.phase && (state.phase === 'over' || (state.phase === 'point' && event.type !== 'start'))) {
-    pointSound(state.phase === 'over' ? state.winner === side : event.by !== side, state.phase === 'over');
+    const through = event.type === 'ring' && state.flight ? Math.max(0, seenAt(state.flight) + state.flight.dur - serverNow()) / 1000 : 0; // nobody cheers before the ball is through
+    pointSound(state.phase === 'over' ? state.winner === side : event.by !== side, state.phase === 'over', through);
   }
+  if (event.type === 'start' && state.phase === 'point' && before?.state.phase !== 'point') conchSound();
   view.apply(state);
 
   if (state.phase !== 'over') {
@@ -361,7 +363,7 @@ box.addEventListener('pointerdown', (e) => {
     if (gap < least) [best, least] = [b, gap];
   }
   // Act on the touch itself: waiting for the click would make every hit late.
-  if (least < 56) press(best.dataset.shot as Shot, touchedAt(e));
+  if (least < 64) press(best.dataset.shot as Shot, touchedAt(e));
 });
 box.addEventListener('contextmenu', (e) => e.preventDefault());
 for (const button of actions) button.addEventListener('click', (e) => { if (e.detail === 0) press(button.dataset.shot as Shot, performance.now()); }); // keyboard and screen readers
@@ -486,11 +488,13 @@ if (installed && matchMedia('(pointer: coarse)').matches) void (screen.orientati
 // A match on a phone fills the screen. The menu does not, so that the browser's own menu, with its way to install, stays in reach. iPhones only allow that from the home screen, so there this does nothing.
 // Someone who leaves full screen stays out until the next match.
 let leftFull = false;
+// Samsung's installed app keeps the strip beside the camera out of the page until the page itself asks for full screen, which takes a tap.
+const cutOff = () => installed && (/SamsungBrowser/.test(navigator.userAgent) || Math.max(screen.width - innerWidth, screen.height - innerHeight) > 10);
 addEventListener('fullscreenchange', () => { leftFull = !document.fullscreenElement; });
 addEventListener('click', async (e) => {
   // Sharing and installing need the tap for themselves.
-  if (!matchMedia('(pointer: coarse)').matches || installed || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, #installHelp, input')) return;
-  if ((leftFull || !$('menu').hidden) && !(e.target as HTMLElement).closest('#start, #begin, #rematch, #lessonPlay, #joinGo')) return;
+  if (!matchMedia('(pointer: coarse)').matches || (installed && !cutOff()) || document.fullscreenElement || (e.target as HTMLElement).closest('#share, #install, #installHelp, input')) return;
+  if (!installed && (leftFull || !$('menu').hidden) && !(e.target as HTMLElement).closest('#start, #begin, #rematch, #lessonPlay, #joinGo')) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   } catch { /* not supported here */ }
@@ -632,6 +636,16 @@ $('sound').onclick = () => {
   setSound(on);
 };
 $('sound').setAttribute('aria-pressed', String(soundOn()));
+// The sound button sits in the heading of whichever menu is open, and in the corner during play. In the lobby, Leave joins the other buttons.
+const soundSpots = [...document.querySelectorAll<HTMLElement>('[data-screen] > header, #lobby, #result')], corner = $('sound').parentElement!;
+const placeSound = () => {
+  const spot = soundSpots.find((s) => !s.closest('[hidden]')) ?? corner;
+  if ($('sound').parentElement !== spot) spot.append($('sound'));
+  const row = $('lobby').hidden ? corner.parentElement! : $('begin').parentElement!;
+  if ($('leave').parentElement !== row) row.append($('leave'));
+};
+new MutationObserver(placeSound).observe(document.body, { subtree: true, attributeFilter: ['hidden'] });
+placeSound();
 // Suggest the time of day it is now; the player can pick another before the match.
 const hour = new Date().getHours();
 const suggested: Time = hour < 6 || hour >= 19 ? 'night' : hour >= 17 ? 'evening' : 'day';
@@ -714,7 +728,7 @@ function frame() {
   cueButtons();
   showThumb();
   const on = state?.phase === 'rally' || state?.phase === 'point';
-  music(on ? 'match' : 'menu', Math.min(1, 0.25 + (state?.rally ?? 0) / 8));
+  music(on ? 'match' : 'menu', Math.min(1, (state?.rally ?? 0) / 10));
 }
 void view.ready.then(async () => {
   requestAnimationFrame(frame);
@@ -724,5 +738,5 @@ void view.ready.then(async () => {
   for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame); // counted in pictures: a slow phone needs longer
   document.body.classList.remove('warming');
   warmed();
-  await mixMusic();
-}).catch(() => {}); // without music the game still plays
+  await prepareSound();
+}).catch(() => {}); // without sound the game still plays

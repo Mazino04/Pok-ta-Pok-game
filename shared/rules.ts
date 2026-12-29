@@ -13,6 +13,7 @@ export type Time = 'day' | 'evening' | 'night';
 export const PLACES = {
   castillo: { site: 'Xunantunich', temple: 'El Castillo' },
   caracol: { site: 'Caracol', temple: 'Caana' },
+  altunha: { site: 'Altun Ha', temple: 'Masonry Altars' },
 };
 export type Place = keyof typeof PLACES;
 
@@ -45,7 +46,7 @@ export const RING_CHARGE = 3;
 // Timing windows: how far from the ideal moment a tap may be, in ms.
 // Wide enough for a thumb on glass.
 /** The ring wins the whole match, so it needs a press this close to the moment, standing by the ball. */
-export const RING_MS = 85;
+export const RING_MS = 70;
 export const PERFECT_MS = 110;
 export const GOOD_MS = 240;
 /** Earlier taps than this are ignored, so the player can press again. */
@@ -110,7 +111,8 @@ export function resolveSwing(shot: Shot, err: number, rally: number, far = 0): O
   // Stretching for the ball costs precision.
   const off = Math.min(OK_MS, Math.abs(err) + Math.max(0, far - CLOSE) * 150);
   const grade: Grade = off <= PERFECT_MS ? 'perfect' : off <= GOOD_MS ? 'good' : 'ok';
-  const pace = Math.max(0.85, 1 - rally * 0.015);
+  // A rally gets quicker with every hit, up to a quarter after ten. The next point starts calmly again.
+  const pace = Math.max(0.75, 1 - rally * 0.025);
   if (shot === 'safe') return { type: 'return', shot, dur: { perfect: 2600, good: 2750, ok: 2900 }[grade] * pace, grade };
   // The game says "Press now!" for GOOD_MS each way, so Return and Low shot never fail in that time, however far the stretch.
   const inTime = Math.abs(err) <= GOOD_MS;
