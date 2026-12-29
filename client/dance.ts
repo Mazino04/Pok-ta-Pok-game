@@ -13,6 +13,9 @@ export interface Pose {
 /** Beats in the whole dance; each of its four parts takes eight. */
 export const DANCE = 32;
 
+/** The beat a dance begins on. The count jumps back when the music starts late: then the dance begins again, or the dancer would stand waiting for the old beat. */
+export const danceStart = (from: number | null, beat: number) => (from === null || from - beat > 2 ? Math.ceil(beat / 2) * 2 : from);
+
 /** The dancer at a beat, counted from the start of the dance. */
 export function danceAt(beat: number): Pose {
   const on = beat - Math.floor(beat), foot = Math.floor(beat) % 2 ? 1 : -1, part = Math.floor((beat % DANCE) / 8), swing = Math.sin(beat * Math.PI), dip = 0.5 + 0.5 * Math.cos(beat * Math.PI * 2);

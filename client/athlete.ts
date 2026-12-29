@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RADIUS, RUN_SPEED, onCourt, type Look, type Shot, type Spot } from '../shared/rules.ts';
 import { ANKLE, CROWN, HIP, SHIN, SHOULDERS, THIGH, eyes, makeBones, outfit, skin } from './body.ts';
-import { danceAt, type Pose } from './dance.ts';
+import { danceAt, danceStart, type Pose } from './dance.ts';
 import { fuse } from './fuse.ts';
 
 const CLOTHES = [ // in the order of WARDROBE.cloth
@@ -453,11 +453,9 @@ export class Athlete {
     }
     this.#acting += dt;
     const dancing = this.mood === 'win' && this.#acting > JOY;
-    if (dancing) this.#danceFrom ??= Math.ceil(this.beat / 2) * 2;
-    else if (this.#danceFrom !== null) {
-      this.#danceFrom = null;
-      s.about.x %= Math.PI * 2; // or they would spin back every turn they made
-    }
+    const began = this.#danceFrom;
+    this.#danceFrom = dancing ? danceStart(began, this.beat) : null;
+    if (began !== null && began !== this.#danceFrom) s.about.x %= Math.PI * 2; // or they would spin back every turn they made
     // The body needs a moment to follow, so it starts a little before the beat. The feet do not.
     const from = this.#danceFrom, dance = from === null || this.beat < from ? null : danceAt(this.beat - from + 0.2);
     const acts = ACTS[this.mood as 'up'], plan = acts?.[this.#turns % acts.length];
