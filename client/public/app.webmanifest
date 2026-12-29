@@ -10,6 +10,13 @@
   "orientation": "landscape",
   "background_color": "#14211c",
   "theme_color": "#14211c",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://pok-ta-pok.onrender.com/app.webmanifest"
+    }
+  ],
+  "prefer_related_applications": false,
   "categories": [
     "games"
   ],

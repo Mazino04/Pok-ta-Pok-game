@@ -25,22 +25,35 @@
     const button = document.getElementById('install'), help = document.getElementById('installHelp');
     button.hidden = installed;
     addEventListener('appinstalled', () => { button.hidden = true; });
-    button.onclick = async () => {
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's own menu
-      // A press can come just before the offer does, so give it a moment.
-      if (!offer && 'onbeforeinstallprompt' in window) {
-        button.disabled = true;
-        await new Promise((done) => { arrived = done; setTimeout(done, 1500); });
-        button.disabled = false;
-      }
+    const list = document.getElementById('installSteps'), close = help.querySelector('form');
+    const say = (lines) => list.replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+
+    // Chrome only makes its offer once someone has tapped the page and looked at it for about 30 seconds in all.
+    // The window waits for that, and then shows a button that installs.
+    const note = Object.assign(document.createElement('p'), { textContent: 'Or keep this open. An "Install now" button can appear here after about 30 seconds.' });
+    const go = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Install now' });
+    note.setAttribute('role', 'status');
+    note.style.margin = '.8rem 0';
+    go.style.margin = '.8rem 0';
+    close.before(note, go);
+    const refresh = () => { go.hidden = !offer; note.hidden = !!offer || !('onbeforeinstallprompt' in window); };
+    arrived = refresh;
+
+    async function install() {
       const now = offer;
       offer = null; // an offer works once
-      if (now) {
-        try { await now.prompt(); return; } catch { /* already used by the browser's own banner: show the steps */ }
-      }
-      if (help.open) return;
-      document.getElementById('installSteps').replaceChildren(...steps().map((step) => Object.assign(document.createElement('li'), { textContent: step })));
-      help.showModal();
+      refresh();
+      try { await now.prompt(); if (help.open) help.close(); return true; } catch { return false; } // already used by the browser's own banner
+    }
+    go.onclick = install;
+    button.onclick = async () => {
+      if (offer && await install()) return;
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's own menu
+      const have = await navigator.getInstalledRelatedApps?.().catch(() => []) ?? [];
+      say(have.length ? ['Pok ta Pok is already on this phone. Look for its icon in your list of apps.', 'To install it again, remove that one first, then reload this page.'] : steps());
+      refresh();
+      if (have.length) note.hidden = true;
+      if (!help.open) help.showModal();
     };
   });
 })();
