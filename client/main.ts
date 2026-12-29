@@ -650,33 +650,6 @@ $('share').onclick = async () => {
   }
 };
 
-if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {}); // only exists on secure addresses
-
-// Installing. Where the browser offers it, one press is enough; every other browser has its own way, so the button explains that one.
-type InstallPrompt = Event & { prompt(): Promise<unknown> };
-declare global { interface Window { installPrompt?: InstallPrompt } } // kept by index.html, which listens before this file has loaded
-const agent = navigator.userAgent, apple = 'standalone' in navigator; // only iPhones and iPads have this
-function installSteps(): string[] {
-  const last = 'Open Pok ta Pok from its new icon.', toHome = 'Choose "Add to Home Screen", then "Add".';
-  if (!isSecureContext) return ['Open the game at its https address. Phones only install apps from there.'];
-  if (/; wv\)|FBAN|FBAV|Instagram|WhatsApp/.test(agent)) return [`Open ${location.host} in ${apple ? 'Safari' : 'Chrome'}. This app's own browser cannot install games.`, 'Press Install there.'];
-  if (apple) return ['Tap the Share button, a square with an arrow pointing up.', toHome, last];
-  if (/SamsungBrowser/.test(agent)) return ['Tap the menu, the three lines at the bottom.', 'Choose "Add page to", then "App screen" or "Home screen".', last];
-  if (/Android/.test(agent)) return [`Tap the menu, the three dots ${/Firefox/.test(agent) ? 'beside the address' : 'at the top right'}.`, 'Choose "Install app" or "Add to Home screen", then "Install".', `${last} If the menu says "Open Pok ta Pok", it is installed already.`];
-  if (/Mac/.test(agent) && !/Chrome/.test(agent)) return ['In Safari, open the File menu.', 'Choose "Add to Dock".'];
-  return ['Open the game in Chrome or Edge.', 'Click the install icon at the right end of the address bar.'];
-}
-show('install', !installed);
-addEventListener('appinstalled', () => show('install', false));
-$('install').onclick = async () => {
-  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); // full screen hides the browser's own menu
-  const offer = window.installPrompt;
-  window.installPrompt = undefined; // an offer works once
-  if (offer) return void await offer.prompt();
-  $('installSteps').replaceChildren(...installSteps().map((step) => Object.assign(document.createElement('li'), { textContent: step })));
-  $<HTMLDialogElement>('installHelp').showModal();
-};
-
 const invited = new URLSearchParams(location.search).get('room');
 if (invited) {
   openScreen('join');

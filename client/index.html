@@ -13,10 +13,7 @@
   <link rel="manifest" href="/app.webmanifest">
   <link rel="icon" href="/icon-192.png">
   <link rel="stylesheet" href="./style.css">
-  <script>
-    // Chrome offers to install about a second after opening, often before the game itself has loaded, so keep the offer.
-    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installPrompt = e; });
-  </script>
+  <script src="/install.js"></script>
 </head>
 <body>
   <canvas id="view" aria-label="Ball court"></canvas>
@@ -59,7 +56,7 @@
       <header class="brand">
         <img src="/flag.png" alt="Flag of Belize" width="54" height="36">
         <div><h1>Pok ta Pok</h1><p>The Maya ballgame of Belize</p></div>
-        <button id="install" hidden aria-label="Install the app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></svg>Install</button>
+        <button id="install" class="primary" hidden aria-label="Install the app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></svg>Install</button>
       </header>
       <nav>
         <button id="create" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create a match<small>1v1 or 2v2, friends scan to join</small></span></button>
