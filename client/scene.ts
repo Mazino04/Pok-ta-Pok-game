@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BASE_Z, CLANG_AT, CLOSE, HIP_X, HIP_Y, OK_MS, PERFECT_MS, RADIUS, REACH, RING_X, RING_Y, apart, ballAt, hipSpot, landing, receiver, resolveSwing, seenAt, sideOf, type Flight, type Look, type Player, type Seat, type Shot, type Spot, type State } from '../shared/rules.ts';
 import { Athlete, BODY, GRAB_MS, SWING_MS, TOSS_MS, type Mood } from './athlete.ts';
 import { beatNow, crowdSound, gruntSound, hitSound, stepSound, stoneSound } from './audio.ts';
+import { Gags } from './gags.ts';
+import type { Gag } from './jokes.ts';
 import { buildWorld } from './world.ts';
 import type { Place, Time } from '../shared/rules.ts';
 
@@ -83,6 +85,7 @@ export class View {
   #look = new THREE.Vector3();
   #beside = false;
   #fitting = false;
+  #gags = new Gags();
 
   /** Resolves when the first picture can be drawn without a pause. */
   readonly ready: Promise<unknown>;
@@ -111,7 +114,7 @@ export class View {
     this.#rubber = new THREE.Mesh(round, new THREE.MeshStandardMaterial({ map: hide, bumpMap: hide, bumpScale: 5, roughness: 0.42, emissive: '#d9a27a', emissiveIntensity: 0 }));
     this.#rubber.castShadow = true;
     this.#ball.add(this.#rubber);
-    this.#scene.add(this.#ball, this.#me.group, this.#them.group);
+    this.#scene.add(this.#ball, this.#me.group, this.#them.group, this.#gags.group);
     this.#spot = new THREE.Mesh(new THREE.RingGeometry(CLOSE - 0.09, CLOSE, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
     this.#spot.position.y = 0.03;
     const cueMaterial = () => new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
@@ -262,6 +265,13 @@ export class View {
 
   /** Where someone's spot on court is in this view. */
   #stand(seat: Seat, { x, z }: Spot): [x: number, z: number] { return [this.#you === 0 ? x : -x, sideOf(seat) === this.#you ? z : -z]; }
+
+  /** Plays a funny scene; `side` lost the point. */
+  gag(name: Gag, side: Player) {
+    const victim = this.#side(side)[0];
+    this.#gags.play(name, { camera: this.#camera, victim: () => victim.top, daze: () => victim.daze(), calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  }
+  stopGag() { this.#gags.stop(); }
 
   otherAt(seat: Seat, at: Spot) { if (seat !== this.#seat) this.#cast[seat]?.moveTo(...this.#stand(seat, at)); }
 
@@ -546,6 +556,10 @@ export class View {
     this.#turnBall(dt);
     this.#mark.visible = this.#cast.length === 4 && !ended;
     this.#mark.position.set(this.#me.group.position.x, 0.025, this.#me.group.position.z);
+    // At the end the mascot dances with the winners, or it rains on the losers.
+    const won = this.#moods[this.#you] === 'win', { x: endX, z: endZ } = this.#me.group.position;
+    this.#gags.update(dt, beat, this.#beside ? (this.#camera.aspect > 1.8 ? 5 : 3.7) : null, ended && won ? new THREE.Vector3(team.length > 1 ? 0 : endX - 1.05, 0, endZ - 2.2) : null, ended && !won ? team.map((player) => player.top) : []);
+    this.#renderer.toneMappingExposure = 1.05 + this.#gags.flash * 1.6;
     this.#world.update(t, Math.min(elapsed / 1000, 1));
     this.#bloom.strength = 0.22 + this.#world.night * 0.3;
     // Keeps a dark ball easy to follow in the dark.

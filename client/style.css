@@ -4,8 +4,8 @@
   --top: max(.75rem, env(safe-area-inset-top)); --safe-bottom: max(.75rem, env(safe-area-inset-bottom));
   --safe-left: max(.75rem, env(safe-area-inset-left), var(--hole)); --safe-right: max(.75rem, env(safe-area-inset-right), var(--hole));
   --side: max(1rem, var(--safe-left), var(--safe-right)); /* the same on both sides, so that the menu stays in the middle */
-  --ink: #0e1614; --bone: #f4f7f5; --soft: #a9b8b2; --gold: #ffc648; --jade: #3ddbaa; --clay: #ff8a66;
-  --card: rgb(13 21 19 / .9); --tile: rgb(255 255 255 / .08); --line: rgb(255 255 255 / .12); }
+  --ink: #06152c; --bone: #f5f8fc; --soft: #afc0d8; --orange: #ff9a2e; --mine: #ffa947; --theirs: #86bdff;
+  --card: rgb(9 32 66 / .92); --tile: rgb(255 255 255 / .08); --line: rgb(255 255 255 / .12); }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 .warming :is(#hud, #pad, #actions, #lobby, #result)[hidden] { display: block !important; opacity: .01; pointer-events: none !important; }
@@ -29,8 +29,8 @@ button { cursor: pointer; touch-action: manipulation; transition: background .15
 button:hover { background: rgb(255 255 255 / .14); }
 button:active { scale: .97; }
 button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--gold); color: #1d1503; font-weight: 750; }
-button.primary:hover { background: #ffd471; }
+button.primary { background: var(--orange); color: #1d1503; font-weight: 750; }
+button.primary:hover { background: #ffb05c; }
 :focus-visible { outline: 3px solid var(--bone); outline-offset: 2px; }
 #menu svg, #install svg { flex: none; width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -38,14 +38,15 @@ button.primary:hover { background: #ffd471; }
 #menu [data-screen] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 #menu header { display: flex; align-items: center; gap: .8rem; }
 #menu .brand { gap: .6rem; }
-.brand img { width: 2.9rem; height: auto; border-radius: .3rem; }
+.brand > img { width: 5.2rem; height: auto; padding: .4rem .5rem; border-radius: .7rem; background: #fff; }
+.brand p img { width: 1.2rem; height: auto; border-radius: .15rem; vertical-align: -.1em; }
 .brand h1 { white-space: nowrap; font-size: 1.6rem; }
 .brand p { font-size: .85rem; line-height: 1.25; }
 #install { margin-left: auto; display: flex; align-items: center; gap: .4rem; padding: .3rem .9rem; font-size: .95rem; }
 #install svg { width: 1.2rem; }
 #menu nav { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
 #menu nav button { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .6rem; min-height: 6.2rem; padding: .9rem 1rem; text-align: left; line-height: 1.2; }
-#menu nav button:not(.primary) svg { color: var(--gold); }
+#menu nav button:not(.primary) svg { color: var(--orange); }
 #menu nav small { display: block; margin-top: .15rem; font-size: .8rem; font-weight: 500; color: var(--soft); }
 #menu nav .primary { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; min-height: 4.6rem; font-size: 1.2rem; }
 #menu nav .primary small { color: inherit; opacity: .8; font-size: .85rem; }
@@ -78,7 +79,7 @@ fieldset small { font-size: .78rem; font-weight: 500; color: var(--soft); }
 .players legend { display: none; }
 .players { padding: .25rem; border-radius: 1.1rem; background: var(--tile); }
 .players span { padding: .6rem; border-radius: .9rem; background: none; }
-fieldset input:checked + span { background: rgb(255 198 72 / .2); box-shadow: inset 0 0 0 2px var(--gold); }
+fieldset input:checked + span { background: rgb(255 154 46 / .2); box-shadow: inset 0 0 0 2px var(--orange); }
 .players input:checked + span { background: var(--bone); box-shadow: none; color: var(--ink); }
 fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-offset: 2px; }
 
@@ -100,11 +101,11 @@ fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-of
 #lobby > * { grid-column: 2; }
 #qr { grid-column: 1; grid-row: 1 / 8; width: min(15rem, 60vh, 38vw); border-radius: 1.1rem; background: #fff; }
 #qr path { fill: #000; }
-#roomCode { font-size: 1.7rem; line-height: 1; font-weight: 800; letter-spacing: .14em; margin-left: .3rem; vertical-align: -.12em; color: var(--gold); user-select: all; }
+#roomCode { font-size: 1.7rem; line-height: 1; font-weight: 800; letter-spacing: .14em; margin-left: .3rem; vertical-align: -.12em; color: var(--orange); user-select: all; }
 /* The 2v2 lobby: two columns of places, one for each team. */
 #teams { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .55rem; text-align: center; }
-#teams b { color: var(--jade); font-size: .85rem; line-height: 1.2; }
-#teams b + b { color: var(--clay); }
+#teams b { color: var(--mine); font-size: .85rem; line-height: 1.2; }
+#teams b + b { color: var(--theirs); }
 #teams button { padding: .2rem .5rem; min-height: 2.75rem; }
 #teams .open { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); font-weight: 500; }
 #teams .you { background: var(--bone); color: var(--ink); }
@@ -114,7 +115,7 @@ fieldset input:focus-visible + span { outline: 3px solid var(--bone); outline-of
 
 #result { grid-template-columns: 1fr 1fr; width: min(23rem, calc(100% - 2 * var(--side))); text-align: center; }
 #result h2, #result p { grid-column: 1 / -1; }
-#result h2 { display: grid; place-items: center; min-height: 3.3rem; font-size: clamp(1.6rem, 7vw, 2rem); padding-inline: 2.6rem; color: var(--gold); }
+#result h2 { display: grid; place-items: center; min-height: 3.3rem; font-size: clamp(1.6rem, 7vw, 2rem); padding-inline: 2.6rem; color: var(--orange); }
 /* On the left, so that the dancing winners are in full view. */
 @media (orientation: landscape) { #result { left: var(--side); translate: 0 -50%; width: min(22rem, 44%); } #result h2 { font-size: 1.6rem; } #result button { padding-inline: .5rem; white-space: nowrap; } }
 
@@ -128,16 +129,17 @@ dialog ol { margin: .8rem 0 1.1rem; padding-left: 1.3rem; display: grid; gap: .4
 
 #hud p, #prompt { color: var(--bone); }
 #hud { position: fixed; inset: 0; pointer-events: none; text-align: center; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
-.score { padding: .1rem .4rem; border-radius: 1.1rem; border: 1px solid var(--line); background: rgb(13 21 19 / .8); position: absolute; top: var(--top); left: 50%; translate: -50%; display: flex; gap: 2px; white-space: nowrap; }
+.score { padding: .1rem .4rem; border-radius: 1.1rem; border: 1px solid var(--line); background: rgb(9 32 66 / .8); position: absolute; top: var(--top); left: 50%; translate: -50%; display: flex; gap: 2px; white-space: nowrap; }
 .side { display: flex; align-items: center; gap: .6rem; padding: .15rem .9rem; font-weight: 700; }
 .side svg { width: 1.5rem; height: 1.5rem; fill: var(--soft); stroke: var(--soft); }
 .side b { font-size: 1.8rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.them { border-left: 1px solid var(--line); } .me b { color: var(--jade); }
-.them b { color: var(--clay); }
+.them { border-left: 1px solid var(--line); } .me b { color: var(--mine); }
+.them b { color: var(--theirs); }
 body:has(#result:not([hidden])) #status { display: none; }
 #status { position: absolute; top: calc(var(--top) + 6.9rem); width: 100%; padding: 0 1rem; font-size: 1.1rem; font-weight: 700; }
 #hud #grade { position: absolute; bottom: 38%; width: 100%; font-size: 2.4rem; font-weight: 800; color: #ffd769; text-shadow: 0 2px 0 var(--ink), 0 0 14px rgb(0 0 0 / .8); opacity: 0; }
 #grade.show { animation: pop .8s ease-out; }
+#grade.long { animation-duration: 1.5s; }
 @keyframes pop { 0% { opacity: 0; scale: .7; } 15% { opacity: 1; scale: 1; } 65% { opacity: 1; } 100% { opacity: 0; translate: 0 -1.5rem; } }
 
 /* Clear glass, like the controls of action games: the court stays visible through them, and each shot keeps its own colour. */
@@ -147,10 +149,10 @@ body:has(#result:not([hidden])) #status { display: none; }
 /* Four marks for the directions, and a bright arc on the side the player runs to. */
 #stick::before, #stick::after { content: ""; position: absolute; border-radius: 50%; }
 #stick::before { inset: .45rem; background: repeating-conic-gradient(from -5deg, rgb(255 255 255 / .8) 0 10deg, transparent 0 90deg); mask: radial-gradient(closest-side, transparent calc(100% - .22rem), #000 calc(100% - .18rem)); }
-#stick::after { inset: -.5rem; opacity: 0; rotate: var(--turn, 0rad); background: conic-gradient(from -32deg, var(--gold) 64deg, transparent 0); mask: radial-gradient(closest-side, transparent calc(100% - .36rem), #000 calc(100% - .32rem)); }
+#stick::after { inset: -.5rem; opacity: 0; rotate: var(--turn, 0rad); background: conic-gradient(from -32deg, var(--orange) 64deg, transparent 0); mask: radial-gradient(closest-side, transparent calc(100% - .36rem), #000 calc(100% - .32rem)); }
 .running #stick::after { opacity: 1; }
 #knob { width: 3.4rem; height: 3.4rem; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(closest-side, rgb(255 255 255 / .95) 34%, rgb(255 255 255 / .55) 37%, rgb(255 255 255 / .3)); }
-.running #knob { border-color: var(--gold); }
+.running #knob { border-color: var(--orange); }
 #actions svg { width: 1.8rem; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; line-height: 1; }
 #keys { display: none; }
@@ -160,7 +162,7 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
 #actions [data-shot=low] { right: calc(var(--right) + 6.9rem); bottom: var(--bottom); width: 4.9rem; height: 4.9rem; font-size: .76rem; --hue: 205 82 40; }
 #actions [data-shot=low] svg { color: #ffa183; }
 #actions [data-shot=ring] { right: calc(var(--right) + .65rem); bottom: calc(var(--bottom) + 7rem); width: 4.9rem; height: 4.9rem; font-size: .8rem; --hue: 190 130 14; }
-#actions [data-shot=ring] svg { color: var(--gold); }
+#actions [data-shot=ring] svg { color: var(--orange); }
 #actions small { font-size: .68rem; font-weight: 600; }
 #actions button::after { content: ""; position: absolute; inset: -3px; border: 5px solid #ffd23d; border-radius: 50%; scale: var(--close, 1); opacity: 0; pointer-events: none; }
 #actions.closing button::after { opacity: .95; }
@@ -192,8 +194,8 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
   #stickKeys { position: absolute; bottom: calc(100% + .4rem); font-size: .9rem; white-space: nowrap; text-shadow: 0 1px 4px #000; }
 }
 
-#lesson { position: fixed; top: var(--top); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 9rem); display: flex; align-items: center; gap: .8rem; padding: .3rem .3rem .3rem 1.1rem; border-radius: 1.2rem; border: 1px solid var(--line); background: rgb(13 21 19 / .85); font-weight: 650; line-height: 1.2; pointer-events: none; }
-#lessonStep { color: var(--gold); }
+#lesson { position: fixed; top: var(--top); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 9rem); display: flex; align-items: center; gap: .8rem; padding: .3rem .3rem .3rem 1.1rem; border-radius: 1.2rem; border: 1px solid var(--line); background: rgb(9 32 66 / .85); font-weight: 650; line-height: 1.2; pointer-events: none; }
+#lessonStep { color: var(--orange); }
 #lesson button { flex: none; min-height: 2.75rem; pointer-events: auto; }
 
 #stats { position: fixed; left: .75rem; top: calc(var(--top) + 9rem); padding: .3rem .6rem; border-radius: .4rem; background: rgb(0 0 0 / .7); font-size: .8rem; white-space: pre; pointer-events: none; }
@@ -208,7 +210,7 @@ kbd { display: none; font-family: inherit; font-size: .75rem; font-weight: 700; 
 #sound svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #sound[aria-pressed=true] .off, #sound[aria-pressed=false] .on { display: none; }
 .corner span { display: flex; flex-direction: row-reverse; gap: .5rem; }
-.corner button { pointer-events: auto; background: rgb(13 21 19 / .8); border: 1px solid var(--line); min-height: 2.75rem; font-size: .85rem; }
+.corner button { pointer-events: auto; background: rgb(9 32 66 / .8); border: 1px solid var(--line); min-height: 2.75rem; font-size: .85rem; }
 
 @media (max-height: 520px) {
   .corner { top: var(--top); }

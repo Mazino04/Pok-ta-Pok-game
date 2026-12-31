@@ -160,6 +160,17 @@ export function crowdSound(shot: string, rally: number) {
   if (shot === 'ring' || shot === 'clang') say('ooh', 0.22);
   else if (rally > 0 && rally % 4 === 0) say('hey', Math.min(0.18, 0.1 + rally * 0.008), 0.05);
 }
+export type Funny = 'boing' | 'bonk' | 'cluck' | 'squawk' | 'whistle' | 'click';
+/** The sounds of a cartoon, kept as soft as the rest. */
+export function funnySound(name: Funny) {
+  if (!live()) return;
+  const at = ctx!.currentTime;
+  if (name === 'boing') { tone('triangle', 150, 460, 0.32, 0.12, at); tone('sine', 230, 620, 0.26, 0.06, at + 0.06); }
+  else if (name === 'bonk') { tone('triangle', 760, 330, 0.2, 0.18, at); tone('sine', 320, 140, 0.24, 0.16, at); }
+  else if (name === 'whistle') tone('sine', 1500, 420, 0.6, 0.05, at);
+  else if (name === 'click') { air(3200, 2, 0.05, 0.16, at); air(2300, 2, 0.06, 0.13, at + 0.09); }
+  else for (const [i, wait] of (name === 'cluck' ? [0, 0.14, 0.27, 0.42] : [0, 0.2]).entries()) tone('sawtooth', 560 + i * 40, name === 'cluck' ? 820 : 1250, name === 'cluck' ? 0.09 : 0.3, 0.035, at + wait);
+}
 /** A conch shell, blown to open a match. */
 export function conchSound() {
   if (!live()) return;

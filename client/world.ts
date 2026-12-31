@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crowd } from './crowd.ts';
 import { fuse } from './fuse.ts';
+import { sponsor } from './brand.ts';
 import { altunha } from './altunha.ts';
 import { age, plaza, ruin } from './plaza.ts';
 import { RING_X, RING_Y } from '../shared/rules.ts';
@@ -790,7 +791,8 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const carved = extend(new THREE.MeshStandardMaterial({ color: '#b3aa94', bumpMap, bumpScale: 3, roughness: 0.85 }), { tint: WEATHERED });
 
   const group = court(stone('#cfcabd', 0.3), carved);
-  const fire = torches();
+  const fire = torches(), smart = sponsor();
+  smart.fit('castillo');
   const heavens = sky();
   // Light everything from the actual sky, so shaded sides pick up its colour.
   const skyOnly = new THREE.Scene();
@@ -801,7 +803,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   pmrem.dispose();
   const plant = jungle(), field = lawn();
   const places: Partial<Record<Place, THREE.Object3D>> = { castillo: new THREE.Group().add(group, temple(stone), plant(), festival([[6.3, 4.5, 0, 3, 1.7], [8.6, 0, -16, 6.5, 2.6], [12.5, 0, -31, 8.5, 3.4], [13.5, 0, -7, 6, 2.4]], onLawn)) };
-  scene.add(heavens, field.group, places.castillo!, fire.group, fire.walls);
+  scene.add(heavens, field.group, places.castillo!, smart.group, fire.group, fire.walls);
 
   const hemisphere = new THREE.HemisphereLight('#dbe8f7', '#5f6e3a', 0.75);
   scene.add(hemisphere);
@@ -844,6 +846,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       // Someone may have picked another in the meantime.
       for (const [name, made] of Object.entries(places)) made.visible = name === wanted;
       fire.walls.visible = wanted !== 'caracol';
+      smart.fit(wanted);
       fire.front.position.z = wanted === 'altunha' ? -17 : -31; // that temple stands nearer
       field.group.getObjectByName('blades')!.visible = wanted !== 'altunha';
       field.lush(wanted === 'caracol');

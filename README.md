@@ -37,3 +37,9 @@ The body, skin and eyes come from the [MakeHuman](http://www.makehumancommunity.
 ## Putting it online
 
 `render.yaml` holds the settings for [Render](https://render.com). Push this folder to a GitHub repository, then in Render choose New > Blueprint and pick that repository. Each later push updates the game and ends any match being played, because matches live in the server's memory. For the same reason, run only one copy of the server.
+
+## Smart branding and jokes
+
+- The logo is `client/public/smart.svg`, drawn by hand after the real one. Replace that file with the official logo and it changes everywhere.
+- Boards, banners and the logo on the ground are in `client/brand.ts`.
+- The funny scenes between points are in `client/gags.ts`; their order and words are in `client/jokes.ts`. They are only for show and never touch the ball or the score.

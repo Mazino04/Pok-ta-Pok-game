@@ -2,6 +2,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { GOOD_MS, HOME, OK_MS, REACH, PLACES, RING_CHARGE, RING_MS, TRAINER, WARDROBE, apart, cleanLook, other, receiver, seenAt, sideOf, type Look, type Place, type Player, type Seat, type Shot, type Spot, type State, type Time } from '../shared/rules.ts';
 import { conchSound, music, pointSound, prepareSound, setSound, soundOn, unlockAudio } from './audio.ts';
 import { qr } from './qr.ts';
+import { CAPTIONS, endLine, gagAt, pointLine } from './jokes.ts';
 import { IDLE, Lesson } from './lesson.ts';
 import { scan } from './scan.ts';
 import { View } from './scene.ts';
@@ -25,6 +26,8 @@ let swungAt = 0; // start time of the flight already swung at
 let resultTimer = 0;
 let fillTimer = 0; // counts the score up after a ring win
 let rimTimer = 0; // tells of a missed ring shot when the ball strikes the rim
+let jokeTimer = 0, jokeWords = 0;
+let matches = 0; // finished in this room, so that a rematch has its jokes in another order
 let held = 0; // timer for a hit the ball has not reached yet
 let told: Spot = HOME, toldAt = 0; // the last position sent
 let lesson: Lesson | undefined;
@@ -85,6 +88,8 @@ function showMenu(message = '', name: Screen = 'home') {
   clearTimeout(fillTimer);
   clearTimeout(held);
   clearTimeout(rimTimer);
+  noJoke();
+  matches = 0;
   sessionStorage.removeItem(TOKEN);
   lesson?.stop();
   room = latest = lesson = undefined;
@@ -202,12 +207,28 @@ function receive(u: Update) {
 }
 
 /** Words that pop up over the court after a hit. */
-function praise(text: string) {
+function praise(text: string, long = false) {
   const grade = $('grade');
   grade.textContent = text;
+  grade.classList.toggle('long', long);
   grade.classList.remove('show');
   void grade.offsetWidth; // restarts the animation
   grade.classList.add('show');
+}
+
+function noJoke() {
+  clearTimeout(jokeTimer);
+  clearTimeout(jokeWords);
+  view.stopGag();
+}
+/** Funny words for a point, then a scene while the ball goes back to the server. */
+function joke({ state }: Update, won: boolean) {
+  const points = state.score[0] + state.score[1], seed = [...room!.roomId].reduce((n, c) => n + c.charCodeAt(0), matches), gag = gagAt(seed, points);
+  noJoke();
+  praise(pointLine(won, seed, points), true);
+  if (!gag || state.phase === 'over') return;
+  jokeTimer = window.setTimeout(() => view.gag(gag, state.event.by), 500);
+  jokeWords = window.setTimeout(() => praise(CAPTIONS[gag], true), 1700);
 }
 
 function showScore(mine: number, theirs: number) {
@@ -272,6 +293,8 @@ function apply(u: Update) {
   if (before && before.state.phase !== state.phase && (state.phase === 'over' || (state.phase === 'point' && event.type !== 'start'))) {
     const through = event.type === 'ring' && state.flight ? Math.max(0, seenAt(state.flight) + state.flight.dur - serverNow()) / 1000 : 0; // nobody cheers before the ball is through
     if (ringWin) fillScore(before.state.score, state.score, state.winner!, side, through * 1000 + 300);
+    if (event.type === 'miss' || event.type === 'fault') joke(u, event.by !== side);
+    if (state.phase === 'over') matches++;
     pointSound(state.phase === 'over' ? state.winner === side : event.by !== side, state.phase === 'over', through);
   }
   if (event.type === 'start' && state.phase === 'point' && before?.state.phase !== 'point') conchSound();
@@ -317,6 +340,7 @@ function showResult(u: Update) {
     if (ready && !u.practice) text += ` ${ready} of ${u.seats.filter((s) => s === 'player').length} want to play again.`;
   } else if (opponentHere && state.rematch[other(side)]) text += ' Your rival wants to play again.';
   if (!opponentHere && state.event.type !== 'forfeit') text += ' Your rival has left.';
+  if (opponentHere && !state.rematch.some(Boolean)) text += ` ${endLine(won)}`;
   $('resultText').textContent = text;
   const button = $<HTMLButtonElement>('rematch');
   button.disabled = !opponentHere || state.rematch[you];

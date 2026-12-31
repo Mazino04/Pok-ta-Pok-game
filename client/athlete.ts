@@ -11,6 +11,7 @@ const CLOTHES = [ // in the order of WARDROBE.cloth
   { band: '#c9302c', belt: '#23242c', cloth: '#a62b26', sash: '#e8c33f' },
   { band: '#f1ede2', belt: '#1d93a3', cloth: '#f1ede2', sash: '#d98a1f' },
   { band: '#e3bf4e', belt: '#5b3480', cloth: '#e3bf4e', sash: '#c9302c' },
+  { band: '#ffffff', belt: '#1f4f9e', cloth: '#f58a1f', sash: '#ffffff' },
 ];
 export const SKINS = ['#b07a52', '#96603f', '#7a4a30', '#54331f'];
 
@@ -225,6 +226,7 @@ export class Athlete {
   #seed: number;
   #since = 9; // seconds since the last strike
   #lost = 9; // seconds since a ball got away
+  #dazed = 9; // seconds since something fell on this player's head
   #gone: Spot = { x: 0, z: 0 }; // where it went past, from the player: x to their striking side, z ahead
   #shot: Shot = 'safe';
   #air = 0;
@@ -441,6 +443,12 @@ export class Athlete {
     return l.add(r).multiplyScalar(0.5);
   }
 
+  /** Something has fallen on their head: they buckle and sway. */
+  daze() { this.#dazed = 0; }
+
+  /** The top of the head, in court coordinates. */
+  get top() { return this.#bones[4].localToWorld(new THREE.Vector3(CROWN[0], CROWN[1] + 0.2, CROWN[2])); }
+
   /** The small hop players land from just as the rival strikes. */
   hop() { if (!this.#air) this.#rise = 0.85; }
 
@@ -499,12 +507,14 @@ export class Athlete {
     // The body goes after a lost ball and is late; then the head and shoulders turn to follow it.
     this.#lost += dt;
     const lunge = smoothstep(this.#lost, 0, 0.16) * (1 - smoothstep(this.#lost, 0.42, 0.95)), back = smoothstep(this.#lost, 0.4, 0.8) * (1 - smoothstep(this.#lost, 1.7, 2.3));
+    this.#dazed += dt;
+    const dizzy = smoothstep(this.#dazed, 0, 0.08) * (1 - smoothstep(this.#dazed, 1.5, 2.3)), reel = dizzy * Math.sin(this.#dazed * 6);
     const { x: gx, z: gz } = this.#gone, turn = (gx < 0 ? -1 : 1) * back;
 
     const kneel = s.kneel.to(act?.kneel ?? 0, dt), beatOut = act ? act.pump * Math.sin(this.#acting * 15) * Math.exp(-this.#acting * 0.9) : 0;
     s.about.to((this.toCamera ? 2.7 : 0) + (dance?.turn ?? 0), dt);
     const mood = act ? act.drop + beatOut * 0.025 : playing ? 0.15 : 0.03;
-    const drop = s.drop.to(mood + coil * 0.09 + hit * 0.03 + low * 0.3 - high * 0.1 + settle * 0.03 + lunge * 0.24 - sprint * 0.05 + (playing ? Math.sin(t * 6.3 + seed) * 0.012 * (1 - running) : 0), dt) + kneel * 0.4;
+    const drop = s.drop.to(mood + dizzy * (0.07 + 0.2 * (1 - smoothstep(this.#dazed, 0.08, 0.4))) + coil * 0.09 + hit * 0.03 + low * 0.3 - high * 0.1 + settle * 0.03 + lunge * 0.24 - sprint * 0.05 + (playing ? Math.sin(t * 6.3 + seed) * 0.012 * (1 - running) : 0), dt) + kneel * 0.4;
     const sway = Math.sin(t * (playing ? 2.1 : 1.1) + seed) * (1 - running) * 0.028;
     s.shiftX.to(sway + leanX * 0.13 - coil * 0.1 + meetX + lunge * gx * 0.4, dt);
     s.shiftZ.to(leanZ * 0.13 - coil * 0.05 + meetZ + lunge * gz * 0.3, dt);
@@ -514,7 +524,7 @@ export class Athlete {
     }
     s.yaw.to(Math.atan2(across, Math.abs(ahead) * (ahead < 0 ? 0.4 : 1) + 0.3) * 0.95 * sprint * (1 - coil) * (1 - hit) + coil * 0.5 - hit * 0.75 + turn * 0.9, dt);
     const heading = s.yaw.x + s.about.x, sin = Math.sin(heading), cos = Math.cos(heading), forward = across * sin + ahead * cos;
-    s.roll.to(-(leanX * cos - leanZ * sin) * 0.2 * (1 - hit) - coil * 0.1 + hit * 0.36 + low * 0.25 + sway * 1.2 - lunge * gx * 0.34 + (dance?.roll ?? 0), dt);
+    s.roll.to(-(leanX * cos - leanZ * sin) * 0.2 * (1 - hit) - coil * 0.1 + hit * 0.36 + low * 0.25 + sway * 1.2 - lunge * gx * 0.34 + (dance?.roll ?? 0) + reel * 0.16, dt);
     s.pitch.to((playing ? 0.12 : 0.02) + clamp(forward * 0.022 + (leanX * sin + leanZ * cos) * 0.16, -0.16, 0.3) * (1 - hit), dt);
     const breath = Math.sin(t * (act ? 4.4 : playing ? 3.4 : 1.9) + seed) * (act ? 0.028 : 0.016); // out of breath after a rally
     s.bend.to((act ? act.bend + beatOut * 0.06 : playing ? 0.32 : 0.04) - settle * sprint * (playing ? 0.18 : 0) + coil * 0.1 - hit * 0.12 - high * 0.2 + breath + lunge * 0.3, dt);
@@ -537,7 +547,7 @@ export class Athlete {
     s.headYaw.to(back > 0.05 ? turn * 1.05 : !act || serving ? clamp(Math.atan2(dx, dz) - turned, -1.15, 1.15) : act.look + act.shake * Math.sin(this.#acting * 5.2), dt);
     s.headPitch.to(!act || serving ? clamp(-Math.atan2(this.look.y - 1.55, Math.hypot(dx, dz)) - bowed, -0.85, 0.5) : act.nod, dt);
     neck.rotation.set(s.headPitch.x * 0.4, s.headYaw.x * 0.4 - beat * 0.2, -(s.tilt.x + s.roll.x) * 0.35);
-    head.rotation.set(s.headPitch.x * 0.6, s.headYaw.x * 0.6, -(s.tilt.x + s.roll.x) * 0.35);
+    head.rotation.set(s.headPitch.x * 0.6, s.headYaw.x * 0.6, -(s.tilt.x + s.roll.x) * 0.35 + reel * 0.3);
 
     this.#tails.forEach((g, i) => g.rotation.set(0.1 + Math.min(0.9, running * 0.7 + hit * 0.8) + Math.sin(t * 2.7 + i + seed) * 0.05, 0, Math.sin(t * 1.9 + i * 2 + seed) * 0.05 - clamp(across * 0.07, -0.4, 0.4)));
     this.#feet.forEach((foot, i) => this.#placeLeg(foot, i));

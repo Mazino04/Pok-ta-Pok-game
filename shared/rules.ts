@@ -20,7 +20,7 @@ export type Place = keyof typeof PLACES;
 /** What players can choose to wear. A look holds the position in each list. */
 export const WARDROBE = {
   head: ['White stag', 'Quetzal feathers', 'Jaguar', 'Headband only'],
-  cloth: ['Blue and gold', 'Jade and cream', 'Red and cream', 'Black and red', 'Turquoise and white', 'Purple and gold'],
+  cloth: ['Blue and gold', 'Jade and cream', 'Red and cream', 'Black and red', 'Turquoise and white', 'Purple and gold', 'Smart orange and blue'],
   paint: ['Spirals', 'Jaguar spots', 'No paint'],
   skin: ['Light brown', 'Brown', 'Dark brown', 'Deep brown'],
 };
@@ -28,7 +28,7 @@ export type Look = Record<keyof typeof WARDROBE, number>;
 
 /** Turns anything a phone sends or has saved into a look that exists. */
 export function cleanLook(from: unknown): Look {
-  const look = { head: 0, cloth: 0, paint: 0, skin: 1 };
+  const look = { head: 0, cloth: 6, paint: 0, skin: 1 };
   for (const part of Object.keys(look) as (keyof Look)[]) {
     const n = (from as Partial<Record<string, unknown>> | null | undefined)?.[part];
     if (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < WARDROBE[part].length) look[part] = n;
