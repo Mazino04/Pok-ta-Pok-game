@@ -20,7 +20,7 @@ function unpack(f: Figure) {
   return g;
 }
 
-const SHIRTS = ['#f58a1f', '#f58a1f', '#1f4f9e', '#1d3f94', '#b3202c', '#e9e4d6', '#d49a2a', '#2b7a55', '#c2603a', '#4f8fbd', '#e9e4d6', '#3a3f4a'];
+const SHIRTS = ['#ff8500', '#ff8500', '#004d9d', '#1d3f94', '#b3202c', '#e9e4d6', '#d49a2a', '#2b7a55', '#c2603a', '#4f8fbd', '#e9e4d6', '#3a3f4a'];
 const TROUSERS = ['#2a3344', '#4a4034', '#23211f', '#5b6472', '#8a7a5c'];
 const SKIRTS = ['#8e1f3c', '#1f4a86', '#1f6b4a', '#5a2a6e', '#22242c'];
 

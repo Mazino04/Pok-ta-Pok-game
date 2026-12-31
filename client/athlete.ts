@@ -11,7 +11,7 @@ const CLOTHES = [ // in the order of WARDROBE.cloth
   { band: '#c9302c', belt: '#23242c', cloth: '#a62b26', sash: '#e8c33f' },
   { band: '#f1ede2', belt: '#1d93a3', cloth: '#f1ede2', sash: '#d98a1f' },
   { band: '#e3bf4e', belt: '#5b3480', cloth: '#e3bf4e', sash: '#c9302c' },
-  { band: '#ffffff', belt: '#1f4f9e', cloth: '#f58a1f', sash: '#ffffff' },
+  { band: '#ffffff', belt: '#004d9d', cloth: '#ff8500', sash: '#ffffff' },
 ];
 export const SKINS = ['#b07a52', '#96603f', '#7a4a30', '#54331f'];
 
@@ -53,12 +53,31 @@ const PAINT = `
   diffuseColor.rgb *= 1. - .82 * brow;
 `;
 
+/** Threads and folds in plain cloth, and a paler edge of wear, fading out where they would be finer than the picture. */
+const THREADS = `
+  vec2 yarn = vec2(atan(vBind.x, vBind.z) * 34. + vBind.x * 90., vBind.y * 420.);
+  float near = 1. - smoothstep(.25, .9, max(fwidth(yarn.x), fwidth(yarn.y)) / 3.14);
+  float over = sin(yarn.x * 3.) * sin(yarn.y);
+  diffuseColor.rgb *= 1. + .16 * over * near;
+  float stripe = fract(vBind.y * 21.);
+  diffuseColor.rgb *= 1. - .13 * smoothstep(.04, .0, abs(stripe - .5)) * near;
+  diffuseColor.rgb *= .93 + .1 * sin(vBind.x * 23. + 1.7 * sin(vBind.y * 9.)) * sin(vBind.y * 13. + vBind.z * 17.);
+`;
+function threads(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 vBind;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
+    shader.fragmentShader = 'varying vec3 vBind;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${THREADS}}`);
+  };
+  return m;
+}
+
 /** The woven red, yellow and green band of the belt. */
 function weave() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 96;
+  c.width = 512;
+  c.height = 384;
   const g = c.getContext('2d')!;
+  g.scale(4, 4);
   g.fillStyle = '#1d2436';
   g.fillRect(0, 0, 128, 96);
   const shape = (colour: string, points: [number, number][]) => {
@@ -75,6 +94,7 @@ function weave() {
       shape((i + row) % 2 ? '#e8c33f' : '#3d9a5f', [[x - 8, d], [x, d - 7], [x + 8, d], [x, d + 7]]);
     }
   }
+  for (let i = 0; i < 128; i += 1.5) { g.fillStyle = 'rgb(0 0 0 / .13)'; g.fillRect(i, 0, 0.6, 96); g.fillStyle = 'rgb(255 255 255 / .07)'; g.fillRect(0, i, 128, 0.6); } // threads
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
@@ -85,9 +105,10 @@ function weave() {
 
 function rosettes() {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = 1024;
+  c.height = 256;
   const g = c.getContext('2d')!;
+  g.scale(2, 2);
   g.fillStyle = '#cf9544';
   g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#21140d';
@@ -262,7 +283,7 @@ export class Athlete {
     head.add(crown);
     const skeleton = new THREE.Skeleton(this.#bones, makeBones().map((b, _, all) => { all[0].updateMatrixWorld(true); return b.matrixWorld.clone().invert(); }));
     const mat = (color: string, roughness: number, solid = false) => new THREE.MeshStandardMaterial({ color, roughness, side: solid ? THREE.FrontSide : THREE.DoubleSide });
-    const cloth = mat('#fff', 0.85), belt = mat('#fff', 0.85), band = mat('#fff', 0.85), sash = mat('#fff', 0.8), hair = mat('#120d0b', 0.42), white = mat('#f3efe4', 0.7);
+    const cloth = threads(mat('#fff', 0.85)), belt = threads(mat('#fff', 0.85)), band = threads(mat('#fff', 0.85)), sash = threads(mat('#fff', 0.8)), hair = mat('#120d0b', 0.42), white = mat('#f3efe4', 0.7);
     const weft = mat('#ffffff', 0.85);
     weft.map = woven ??= weave();
     const painted = mat('#fff', 0.5, true);
@@ -292,7 +313,7 @@ export class Athlete {
     this.#body = skinned(skin, painted);
     skinned(eyes, eye).castShadow = false;
     for (const [part, m] of [['cloth', cloth], ['belt', belt], ['woven', weft], ['sash', sash], ['knee', cloth], ['forearm', cloth], ['upperArm', cloth], ['hair', hair], ['band', band]] as const) skinned(outfit[part], m).castShadow = part === 'cloth' || part === 'hair'; // the rest lies on the body, inside its shadow
-    for (const m of [cloth, belt, hair, band]) twins.set(m, m.clone());
+    for (const m of [cloth, belt, hair, band]) twins.set(m, m === hair ? m.clone() : threads(m.clone()));
     this.#twins = twins;
 
     const add = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z2 = 0) => {

@@ -29,8 +29,8 @@ button { cursor: pointer; touch-action: manipulation; transition: background .15
 button:hover { background: rgb(255 255 255 / .14); }
 button:active { scale: .97; }
 button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--orange); color: #1d1503; font-weight: 750; }
-button.primary:hover { background: #ffb05c; }
+button.primary { background: linear-gradient(#ffa033, #ff8500); color: #1d1503; font-weight: 750; }
+button.primary:hover { background: linear-gradient(#ffb257, #ff9420); }
 :focus-visible { outline: 3px solid var(--bone); outline-offset: 2px; }
 #menu svg, #install svg { flex: none; width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -38,7 +38,7 @@ button.primary:hover { background: #ffb05c; }
 #menu [data-screen] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 #menu header { display: flex; align-items: center; gap: .8rem; }
 #menu .brand { gap: .6rem; }
-.brand > img { width: 5.2rem; height: auto; padding: .4rem .5rem; border-radius: .7rem; background: #fff; }
+.brand > img { width: 5.6rem; height: auto; padding: .4rem .5rem; border-radius: .7rem; background: #fff; }
 .brand p img { width: 1.2rem; height: auto; border-radius: .15rem; vertical-align: -.1em; }
 .brand h1 { white-space: nowrap; font-size: 1.6rem; }
 .brand p { font-size: .85rem; line-height: 1.25; }
@@ -140,6 +140,7 @@ body:has(#result:not([hidden])) #status { display: none; }
 #hud #grade { position: absolute; bottom: 38%; width: 100%; font-size: 2.4rem; font-weight: 800; color: #ffd769; text-shadow: 0 2px 0 var(--ink), 0 0 14px rgb(0 0 0 / .8); opacity: 0; }
 #grade.show { animation: pop .8s ease-out; }
 #grade.long { animation-duration: 1.5s; }
+@media (orientation: landscape) { #hud #grade.long { bottom: 20%; font-size: 2rem; } }
 @keyframes pop { 0% { opacity: 0; scale: .7; } 15% { opacity: 1; scale: 1; } 65% { opacity: 1; } 100% { opacity: 0; translate: 0 -1.5rem; } }
 
 /* Clear glass, like the controls of action games: the court stays visible through them, and each shot keeps its own colour. */

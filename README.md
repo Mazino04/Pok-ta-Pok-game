@@ -40,6 +40,6 @@ The body, skin and eyes come from the [MakeHuman](http://www.makehumancommunity.
 
 ## Smart branding and jokes
 
-- The logo is `client/public/smart.svg`, drawn by hand after the real one. Replace that file with the official logo and it changes everywhere.
+- The logo is `client/public/smart.svg`, traced from the picture on the Smart website. Replace that file with the official logo and it changes everywhere.
 - Boards, banners and the logo on the ground are in `client/brand.ts`.
 - The funny scenes between points are in `client/gags.ts`; their order and words are in `client/jokes.ts`. They are only for show and never touch the ball or the score.

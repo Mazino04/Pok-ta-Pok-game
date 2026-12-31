@@ -105,11 +105,14 @@ export const rnd = () => {
 };
 export const between = (a: number, b: number) => a + rnd() * (b - a);
 
-export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, color = true) {
+/** `fine` draws the same picture with that many times the detail each way. */
+export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, color = true, fine = 1) {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  draw(canvas.getContext('2d')!);
+  canvas.width = w * fine;
+  canvas.height = h * fine;
+  const c = canvas.getContext('2d')!;
+  c.scale(fine, fine);
+  draw(c);
   const t = new THREE.CanvasTexture(canvas);
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -271,7 +274,7 @@ export function serpentRing() {
   const ring = new THREE.Group();
   for (const turn of [0, Math.PI]) ring.add(new THREE.Mesh(flat.clone().translate(0, 0, DEEP).rotateY(turn), face));
   const round = (r: number) => new THREE.CylinderGeometry(r, r, DEEP * 2, 72, 1, true).rotateX(Math.PI / 2);
-  const lip = (r: number, z: number) => new THREE.TorusGeometry(r, 0.024, 8, 72).translate(0, 0, z);
+  const lip = (r: number, z: number) => new THREE.TorusGeometry(r, 0.024, 12, 96).translate(0, 0, z);
   ring.add(new THREE.Mesh(mergeGeometries([round(HOLE), round(RIM), ...[-DEEP, DEEP].flatMap((z) => [lip(HOLE, z), lip(RIM, z)])]), black));
   return ring;
 }
@@ -362,7 +365,7 @@ function lawn() {
     const x = between(-13, 13), z = 14 - 34 * depths[Math.floor(tries / 1.25)]; // thicker near the camera
     tries++;
     const inWall = Math.abs(x) > 3.6 && Math.abs(x) < 11 && Math.abs(z) < 4.7;
-    const onMarker = [-5.5, 0, 5.5].some((m) => Math.hypot(x, z - m) < (m ? 0.62 : 0.92));
+    const onMarker = [-5.5, 5.5].some((m) => Math.hypot(x, z - m) < 0.62) || (Math.abs(x) < 2.7 && Math.abs(z) < 1.9 && rnd() < 0.7); // thin grass over the logo
     if (inWall || onMarker) continue;
     o.position.set(x, 0, z);
     o.rotation.y = rnd() * TAU;
@@ -402,9 +405,9 @@ function lawn() {
     for (let i = 0; i < 16; i++) { c.rotate(TAU / 16); c.strokeRect(92, -9, 16, 18); }
     c.fillStyle = '#8d4a35';
     for (let i = 0; i < 4; i++) { c.rotate(TAU / 4); c.beginPath(); c.moveTo(40, 0); c.lineTo(76, -20); c.lineTo(76, 20); c.fill(); }
-  });
+  }, true, 2);
   const markerMaterial = new THREE.MeshStandardMaterial({ map: marker, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  for (const z of [-5.5, 0, 5.5]) flat(new THREE.CircleGeometry(z ? 0.55 : 0.85, 40), markerMaterial, 0.02, z);
+  for (const z of [-5.5, 5.5]) flat(new THREE.CircleGeometry(0.55, 64), markerMaterial, 0.02, z); // the middle has the sponsor's logo
 
   return {
     group,
@@ -516,7 +519,7 @@ function leafCards() {
     c.strokeStyle = '#8b8a4a';
     c.lineWidth = 5;
     c.beginPath(); c.moveTo(0, 64); c.lineTo(250, 64); c.stroke();
-  });
+  }, true, 4);
   return { leaves, frond };
 }
 
@@ -648,7 +651,7 @@ function jungle() {
 
 function torches() {
   const group = new THREE.Group();
-  const flameMap = canvasTexture(64, 128, (c) => {
+  const flameMap = canvasTexture(64, 128, (c) => { // soft edges, white-hot at the bottom
     const g = c.createRadialGradient(32, 92, 2, 32, 84, 40);
     g.addColorStop(0, '#fff6c8');
     g.addColorStop(0.35, '#ffb03a');
@@ -661,8 +664,33 @@ function torches() {
     c.bezierCurveTo(52, 128, 12, 128, 6, 100);
     c.bezierCurveTo(0, 70, 20, 44, 32, 2);
     c.fill();
+  }, true, 2);
+  // Carved posts bound with rope, under bowls of fired clay painted with step frets.
+  const timber = canvasTexture(128, 512, (c) => {
+    c.fillStyle = '#6a4a30';
+    c.fillRect(0, 0, 128, 512);
+    for (let i = 0; i < 260; i++) { // the grain
+      const x = (i * 47.3) % 128, y = (i * 131.7) % 512, long = 60 + (i * 37) % 160;
+      c.strokeStyle = i % 3 ? 'rgb(40 25 14 / .45)' : 'rgb(160 118 76 / .4)';
+      c.lineWidth = 1 + (i % 4) * 0.5;
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + (i % 7) - 3, y + long / 2, x + (i % 5) - 2, y + long); c.stroke();
+    }
+    for (const y of [40, 250, 460]) { c.fillStyle = 'rgb(30 18 10 / .7)'; c.fillRect(0, y, 128, 6); c.fillRect(0, y + 34, 128, 6); for (let x = 0; x < 128; x += 32) { c.beginPath(); c.moveTo(x, y + 34); c.lineTo(x + 16, y + 6); c.lineTo(x + 32, y + 34); c.fill(); } }
   });
-  const wood = new THREE.MeshStandardMaterial({ color: '#4a3322', roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ map: timber, bumpMap: timber, bumpScale: 5, roughness: 0.9 });
+  const glaze = canvasTexture(512, 128, (c) => {
+    c.fillStyle = '#a4512c';
+    c.fillRect(0, 0, 512, 128);
+    speckle(c, 512, 500, '#8a3f20', '#c0693c');
+    c.fillStyle = '#ead9b4';
+    c.fillRect(0, 22, 512, 6); c.fillRect(0, 92, 512, 6);
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) c.fillRect(i * 32 + k * 4, 84 - k * 14, 28 - k * 8, 12);
+    c.fillStyle = '#2a1710';
+    c.fillRect(0, 0, 512, 12); c.fillRect(0, 108, 512, 20);
+  });
+  const clay = new THREE.MeshStandardMaterial({ map: glaze, bumpMap: glaze, bumpScale: 2, roughness: 0.65, side: THREE.DoubleSide });
+  const rope = new THREE.MeshStandardMaterial({ color: '#b08d57', roughness: 1 }), coal = new THREE.MeshStandardMaterial({ color: '#1c1512', roughness: 1 });
+  const curve = [[0, -0.2], [0.09, -0.2], [0.13, -0.16], [0.1, -0.11], [0.17, -0.05], [0.245, 0.06], [0.265, 0.15], [0.29, 0.17], [0.27, 0.185], [0.235, 0.14], [0.19, 0.06], [0, 0.03]].map(([x, y]) => new THREE.Vector2(x, y));
   const walls = new THREE.Group(); // the torches that stand on the ring walls
   const flames: THREE.Sprite[] = [];
   const lights: THREE.PointLight[] = [];
@@ -680,15 +708,27 @@ function torches() {
     const tall = standing ? 2.3 : 0.8;
     const px = x * (standing ? 4.7 : 5.1);
     if (standing) glow(px * 0.93, 2.9, z, 34, 16);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, tall, 8), wood);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.072, tall, 16), wood);
     pole.position.set(px, base + tall / 2, z);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.12, 0.24, 12), wood);
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(curve, 28), clay);
     bowl.position.set(px, base + tall, z);
     pole.castShadow = bowl.castShadow = true;
+    const extras = [];
+    for (const down of [0.3, 0.34, 0.38, 0.42]) {
+      const bind = new THREE.Mesh(new THREE.TorusGeometry(0.057, 0.019, 8, 20).rotateX(Math.PI / 2), rope);
+      bind.position.set(px, base + tall - down, z);
+      extras.push(bind);
+    }
+    for (let i = 0; i < 7; i++) {
+      const lump = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), coal);
+      lump.position.set(px + Math.cos(i * 2.4) * 0.1 * Math.sqrt(i / 2), base + tall + 0.1, z + Math.sin(i * 2.4) * 0.1 * Math.sqrt(i / 2));
+      lump.rotation.set(i, i * 2, 0);
+      extras.push(lump);
+    }
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameMap, blending: THREE.AdditiveBlending, depthWrite: false }));
     sprite.material.color.setScalar(1.5);
     sprite.position.set(px, base + tall + 0.42, z);
-    (standing ? group : walls).add(pole, bowl, sprite);
+    (standing ? group : walls).add(pole, bowl, ...extras, sprite);
     flames.push(sprite);
   }
   fuse(group);
@@ -717,7 +757,7 @@ export function festival(masts: [x: number, base: number, z: number, height: num
   const group = new THREE.Group();
   const map = new THREE.TextureLoader().load('/flag.png');
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
   const cloth = extend(new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.75 }), {
     move: 'float wave = time * 6. + instanceMatrix[3][0] * 2. - position.x * 6.; transformed.z += sin(wave) * .11 * position.x; transformed.y -= .1 * position.x * position.x;',
     tint: 'diffuseColor.rgb *= .86 + .22 * sin(time * 6. + wPos.x * 3.);',
@@ -725,7 +765,7 @@ export function festival(masts: [x: number, base: number, z: number, height: num
   const flagAt: [x: number, y: number, z: number, size: number, turn: number][] = [];
   const poles: THREE.BufferGeometry[] = [];
   const pole = (x: number, base: number, z: number, height: number, size: number) => {
-    poles.push(new THREE.CylinderGeometry(0.035, 0.05, height, 8).translate(x, base + height / 2, z), new THREE.SphereGeometry(0.08, 10, 8).translate(x, base + height, z));
+    poles.push(new THREE.CylinderGeometry(0.035, 0.05, height, 16).translate(x, base + height / 2, z), new THREE.SphereGeometry(0.08, 20, 14).translate(x, base + height, z));
     flagAt.push([x, base + height - size * 0.34, z, size, x > 0 ? Math.PI : 0]); // fly towards the court
   };
   for (const s of [-1, 1]) {
